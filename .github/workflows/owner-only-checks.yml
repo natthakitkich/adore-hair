@@ -124,6 +124,10 @@ jobs:
           for file in integration/phase2-fixture.sql sql-review/owner-schema-v3.sql sql-review/direct-special-v3.sql sql-review/backup-v3.sql integration/phase2-checks.sql; do
             docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$file"
           done
+      - name: Restore actual V3 JSON snapshot into isolated database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash integration/phase2-json-restore.sh
       - name: Start isolated PostgREST (no cloud project)
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}

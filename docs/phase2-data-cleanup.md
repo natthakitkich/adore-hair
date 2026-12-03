@@ -9,3 +9,6 @@ No production changes. Three operational tables, three security tables and backu
 
 ## Owner feedback: booking confirmation
 The existing toast was short-lived and positioned at the bottom. Candidate uses the same shared toast with fixed top placement, high stacking order, nonblocking green success state, name/time for normal and direct special creation, 3.5-second auto-dismissal, and text-only rendering. Failed HTTP/network responses do not get a success toast; login-required clears content. No additional DB write, dependency, or service. Browser checks assert visibility, failure behavior and dismissal. The existing edit success message is also marked success.
+
+## V3 recovery gate
+The existing offline backup checker accepts explicit `--version 3` for the three-table contract while retaining V2 as default. Versioned JSON envelope, exact table set, counts, keys, date fields and exclusion of retired booking link are checked. CI runs a typed restore of the actual synthetic V3 snapshot RPC in a separate database and compares table counts and full row digests, checks the restored identity sequence, and excludes security state. This is not a restore of production data. Live Apps Script must still be adapted to preserve the V3 JSON envelope and three-table CSV allowlist; keep the V2 routine and files until the new path passes.
