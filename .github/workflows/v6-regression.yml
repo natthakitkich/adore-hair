@@ -67,6 +67,6 @@ jobs:
             sleep 1
           done
           docker exec v7-test-db pg_isready -U postgres -h 127.0.0.1
-          for file in test/fixtures/v7-db-setup.sql db/v7-sindy-deposits.sql test/fixtures/v7-db-checks.sql; do
+          for file in test/fixtures/v7-db-setup.sql db/v7-sindy-deposits.sql test/fixtures/v7-db-checks.sql test/fixtures/v7-backup-setup.sql db/v7-deposit-backup.sql test/fixtures/v7-backup-checks.sql; do
             docker exec -i v7-test-db psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$file"
           done
