@@ -9,7 +9,7 @@ let selectedStylist='Bank',editingBooking=null,lastRequest=null,lastToast='';
 let ownerFetch=async(input,options)=>{lastRequest=JSON.parse(options.body);return {ok:true};};
 function openEditModal(b){editingBooking=b;}
 function showToast(message){lastToast=message;}
-for(const t of document.querySelectorAll('.tab'))t.onclick=()=>{selectedStylist=t.dataset.tab;};
+for(const t of document.querySelectorAll('.tab'))t.onclick=()=>{selectedStylist=t.dataset.tab;document.dispatchEvent(new CustomEvent('adore:stylist-changed',{detail:{stylist:selectedStylist}}));};
 </script><script src="../../public/sindy-deposit.js"></script><script>
 (async()=>{const $=id=>document.getElementById(id),check=(x,m)=>{if(!x)throw Error(m);},event=(e,type='change')=>e.dispatchEvent(new Event(type,{bubbles:true}));
 try{
