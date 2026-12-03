@@ -10,3 +10,5 @@ test('overlapping Sindy bookings use separate lanes',()=>{const m=buildModel([b(
 test('historical Assist remains visible; special hours expand bounds',()=>{const m=buildModel([b('Assist','22:00',60),b('Bank','10:30',30)],date,false,true);assert.equal(m.columns[2].name,'Assist');assert.equal(m.start,600);assert.equal(m.end,1380);});
 test('unknown duration is never invented and other dates are excluded',()=>{const m=buildModel([b('Bank','13:00',null),b('Bank','bad',60),b('Bank','13:00',60,{date:'2026-12-04'})],date,false,true);assert.equal(m.count,2);assert.equal(m.columns[0].untimed.length,2);assert.equal(m.columns[0].timed.length,0);});
 test('time parser and midnight label',()=>{assert.equal(minute('13:30:00'),810);assert.equal(minute('25:00'),null);assert.equal(clock(1440),'00:00 (+1 วัน)');});
+
+test('historical overlap is displayed without dropping existing bookings',()=>{const m=buildModel([b('Sindy','13:00',60,{id:1}),b('Sindy','13:30',60,{id:2,sindy_overlap_confirmed:true})],date,false,true);assert.equal(m.count,2);assert.equal(m.columns[1].lanes,2);assert.equal(m.columns[1].timed[1].booking.sindy_overlap_confirmed,true);});
