@@ -29,6 +29,7 @@ const ATOMIC_SPECIAL = process.env.ATOMIC_SPECIAL_BOOKING === 'true';
 const SESSION_SECRET = process.env.SESSION_SECRET || '';
 const MANAGED_SESSIONS = process.env.MANAGED_OWNER_SESSIONS === 'true';
 const BOOKING_AUDIT = process.env.OWNER_BOOKING_AUDIT === 'true';
+const SCHEMA_V3 = process.env.OWNER_SCHEMA_V3 === 'true';
 const DEVICE_VERIFY = MANAGED_SESSIONS && PIN_MODE && process.env.OWNER_DEVICE_VERIFY === 'true';
 const MANAGED_SECONDS = 30 * 24 * 60 * 60;
 
@@ -292,6 +293,7 @@ const OWNER_ACTIONS = new Set([
 
 async function command(action, payload) {
   if (!OWNER_ACTIONS.has(action)) throw problem('คำสั่งไม่ถูกต้อง', 400);
+  if (SCHEMA_V3) return db(supabase.rpc('adore_owner_command_v3', { p_action: action, p: payload }));
   return db(supabase.rpc('adore_owner_command', {
     p_action: action,
     p: payload
@@ -583,6 +585,10 @@ app.get('/owner/availability', owner, route(async (req, res) => {
   const date = req.query.date;
   if (!validDate(date)) throw problem('วันที่ไม่ถูกต้อง');
 
+  if (SCHEMA_V3) {
+    const bookings = await db(supabase.from('bookings').select('*').eq('date', date).order('time', {ascending:true}));
+    return res.json({bookings:bookings || [],pending:[]});
+  }
   const [bookings, pending] = await Promise.all([
     db(supabase.from('bookings')
       .select('*')
@@ -598,6 +604,7 @@ app.get('/owner/availability', owner, route(async (req, res) => {
 }));
 
 app.get('/calendar-days', owner, route(async (req, res) => {
+  if (SCHEMA_V3) return res.json(await db(supabase.rpc('adore_calendar_counts_v3')) || {});
   const result = {};
 
   for (const date of await bookingDates()) {
@@ -650,6 +657,7 @@ app.delete(
 
 // คำขอของเจ้าของร้าน
 app.get('/owner/requests', owner, route(async (req, res) => {
+  if (SCHEMA_V3) return res.json([]);
   const rows = await db(
     supabase.from('online_requests')
       .select('*')
@@ -680,6 +688,15 @@ app.post('/owner/special-bookings/direct', owner, route(async (req, res) => {
 
   // Opt in only after the additive RPC has been installed and verified.
   // Never retry a potentially committed write through the legacy path.
+  if (SCHEMA_V3) {
+    const result = await db(supabase.rpc('adore_direct_special_v3', {p:payload}));
+    if (result?.status === 201 && result.booking?.id != null) return res.status(201).json(result.booking);
+    if ([400,403,409].includes(result?.status) && typeof result.error === 'string') {
+      const {status,error,code,block}=result;
+      return res.status(status).json({error,...(code?{code}:{}),...(block?{block}:{})});
+    }
+    throw problem('ระบบบันทึกคิวพิเศษไม่พร้อมใช้งาน กรุณาตรวจสอบคิวก่อนลองใหม่',503);
+  }
   if (ATOMIC_SPECIAL) {
     const result = await db(supabase.rpc('adore_direct_special_v1', { p: payload }));
     if (result?.status === 201 && result.booking?.id != null) {
