@@ -71,23 +71,31 @@ export async function startFixture(v3=false) {
         const row={...p,id:nextId++,is_special:true};bookings.push(row);
         return send({status:201,booking:row});
       }
-      if (name === 'rpc/adore_owner_command' || name === 'rpc/adore_command' || name === 'rpc/adore_owner_command_v3') {
+      if (name === 'rpc/adore_owner_command' || name === 'rpc/adore_command' || name === 'rpc/adore_owner_command_v3' || name === 'rpc/adore_owner_command_v4') {
         const {p_action:action,p} = body;
+        const staffPolicy=name==='rpc/adore_owner_command_v4';
         if (action === 'hours_list') return send({shop_closed:closed.some(r=>r.date===p.date),rules:rules.filter(r=>r.date===p.date)});
         if (action === 'close') { if(!closed.some(r=>r.date===p.date)) closed.push({date:p.date}); return send({success:true}); }
         if (action === 'open') { const i=closed.findIndex(r=>r.date===p.date);if(i>=0)closed.splice(i,1);return send({success:true}); }
         if (action === 'hours_preview') return send({affected:[],confirm_token:'fixture-confirmation'});
         if (action === 'hours_add') {rules.push({...p,id:'fixture-rule-'+rules.length});return send({success:true});}
-        if (action === 'booking_create' || action === 'special_booking_create' || action === 'booking_update') {
+        if (action === 'booking_create' || action === 'special_booking_create' || action === 'booking_update' || action === 'direct_special_create') {
           if(closed.some(r=>r.date===p.date))return fail('Shop closed');
-          if([...bookings,...pending].some(r=>String(r.id)!==String(p.id)&&overlap(r,p)))return fail('Booking conflict');
+          if(staffPolicy && p.stylist==='Bank')p.duration_minutes=p.gender==='female'?120:60;
+          if(staffPolicy && p.stylist==='Sindy')p.duration_minutes=60;
+          const conflicts=[...bookings,...pending].filter(r=>String(r.id)!==String(p.id)&&overlap(r,p));
+          if(conflicts.length){
+            if(!staffPolicy||p.stylist!=='Sindy'||conflicts.some(r=>r.time===p.time))return fail('Booking conflict');
+            if(p.overlap_token!=='a'.repeat(32))return send({code:'P0409',message:'Overlap',details:'a'.repeat(32)},409);
+            p.sindy_overlap_confirmed=true;
+          }
           if(rules.some(r=>r.date===p.date&&r.stylist===p.stylist&&r.kind==='closed'&&minute(p.time)>=r.start_min&&minute(p.time)<r.end_min))return fail('Stylist blocked');
           if(action==='booking_update'){
             const i=bookings.findIndex(r=>String(r.id)===String(p.id));if(i<0)return fail('Not found');
             bookings[i]={...bookings[i],...p,id:bookings[i].id};return send({success:true});
           }
-          const row={...p,id:nextId++,is_special:action==='special_booking_create'};
-          bookings.push(row);return send({success:true,id:row.id});
+          const row={...p,id:nextId++,is_special:action==='special_booking_create'||action==='direct_special_create'};
+          bookings.push(row);return send(staffPolicy?row:{success:true,id:row.id});
         }
         if(action==='booking_delete'){
           const i=bookings.findIndex(r=>String(r.id)===String(p.id));if(i>=0)bookings.splice(i,1);

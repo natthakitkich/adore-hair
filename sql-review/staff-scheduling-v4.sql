@@ -68,10 +68,10 @@ BEGIN
    ELSIF staff='Sindy' THEN duration:=60; END IF;
    IF unchanged_schedule THEN
      duration:=before_row.duration_minutes;
-     overlap_confirmed:=coalesce(before_row.sindy_overlap_confirmed,false);
+     overlap_confirmed:=before_row.sindy_overlap_confirmed;
    END IF;
    span_start:=day+slot; span_end:=span_start+make_interval(mins=>duration);
-   IF p_action='direct_special_create' AND (extract(epoch FROM slot)/60+duration>1440 OR extract(second FROM slot)<>0 OR extract(minute FROM slot)::int%30<>0) THEN
+   IF NOT unchanged_schedule AND (p_action='direct_special_create' OR p_action='booking_update' AND before_row.is_special) AND (extract(epoch FROM slot)/60+duration>1440 OR extract(second FROM slot)<>0 OR extract(minute FROM slot)::int%30<>0) THEN
      RAISE EXCEPTION 'เวลานัดต้องเป็นทุก 30 นาทีและจบภายในวันเดียวกัน' USING ERRCODE='22023';
    END IF;
    IF NOT unchanged_schedule THEN
@@ -89,7 +89,7 @@ BEGIN
           AND minute_value>=r.start_min AND minute_value<r.end_min) THEN
          RAISE EXCEPTION 'ช่วงพิเศษนี้ไม่ได้เปิดรับคิวแล้ว กรุณาโหลดสถานะใหม่';
        END IF;
-     ELSIF p_action<>'direct_special_create' AND NOT(minute_value BETWEEN 780 AND 1320 AND extract(minute FROM slot)::int%30=0 AND extract(second FROM slot)=0) THEN
+     ELSIF p_action<>'direct_special_create' AND NOT(p_action='booking_update' AND same_slot AND before_row.is_special) AND NOT(minute_value BETWEEN 780 AND 1320 AND extract(minute FROM slot)::int%30=0 AND extract(second FROM slot)=0) THEN
        RAISE EXCEPTION 'เวลานอกเวลาปกติ กรุณาจองผ่านเมนูคิวพิเศษ';
      END IF;
    END IF;
@@ -105,7 +105,7 @@ BEGIN
      -- Use existing recorded durations without silently changing historic bookings.
      SELECT coalesce(jsonb_agg(jsonb_build_array(b.id,b.date,b.time,b.duration_minutes) ORDER BY b.id),'[]'::jsonb)
        INTO affected FROM public.bookings b WHERE b.stylist=staff AND b.id IS DISTINCT FROM existing_id
-       AND tsrange(b.date+b.time,b.date+b.time+make_interval(mins=>b.duration_minutes),'[)') && tsrange(span_start,span_end,'[)');
+       AND tsrange(b.date+b.time,b.date+b.time+make_interval(mins=>CASE WHEN b.stylist='Bank' AND b.gender='female' THEN greatest(b.duration_minutes,120) ELSE b.duration_minutes END),'[)') && tsrange(span_start,span_end,'[)');
      IF jsonb_array_length(affected)>0 THEN
        IF staff<>'Sindy' THEN RAISE EXCEPTION 'ช่วงเวลานี้มีคิวทับซ้อนอยู่'; END IF;
        confirmation:=md5(jsonb_build_array(day,slot,staff,existing_id,duration,p_action,affected)::text);

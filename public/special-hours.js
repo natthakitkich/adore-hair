@@ -85,6 +85,18 @@
   `;
 
   bookingForm.closest('.panel').before(panel);
+  if(staffPolicy){
+    // Remove the unused open/close controls from the everyday view.
+    // Keep the existing outside-hours booking function available in Settings.
+    panel.hidden=true;panel.style.display='none';
+    const settings=document.getElementById('ownerSettingsDialog');
+    const actions=document.getElementById('ownerSettingsActions');
+    const trigger=document.createElement('button');
+    trigger.type='button';trigger.className='ghost';trigger.textContent='เพิ่มคิวนอกเวลาปกติ';
+    trigger.id='ownerOutsideHoursBtn';
+    trigger.onclick=()=>{settings.close();openSpecialBooking();};
+    actions.append(trigger);document.getElementById('ownerSettingsBtn').hidden=false;
+  }
 
   /* =========================
      MODALS
@@ -478,7 +490,7 @@
       start,
       specialDuration(),
       toMinute(row.time),
-      Number(row.duration_minutes || 60)
+      staffPolicy && row.stylist==='Bank' && row.gender==='female' ? Math.max(120,Number(row.duration_minutes||60)) : Number(row.duration_minutes||60)
     );
   }
 

@@ -153,7 +153,7 @@
 
       const otherStart = minutes(row.time);
       const otherEnd =
-        otherStart + Number(row.duration_minutes || 60);
+        otherStart + (staffPolicy && row.stylist==='Bank' && row.gender==='female' ? Math.max(120,Number(row.duration_minutes||60)) : Number(row.duration_minutes||60));
 
       return start < otherEnd && end > otherStart;
     });
@@ -407,7 +407,7 @@
 
       option.value = time;
       option.textContent = time.slice(0, 5);
-      const rows=[...bookings,...pending];
+      const rows=[...bookings, ...pending];
       const conflict=blocked(rows,selectedDate,time,bookingDuration(selectedStylist,selectedGender()),selectedStylist);
       const canOverride=staffPolicy&&selectedStylist==='Sindy'&&conflict&&!startTaken(rows,selectedDate,time,selectedStylist);
       option.disabled=conflict&&!canOverride;
@@ -428,7 +428,7 @@
   if(staffPolicy) bookingForm.addEventListener('change',e=>{
     if(e.target.name!=='gender')return;
     const previous=timeSelect.value;renderTimeOptions();
-    if(previous&&timeSelect.value!==previous){timeSelect.value='';bookingSubmitBtn.disabled=true;showToast('เวลาที่เลือกไม่พอกับระยะเวลาบริการ กรุณาเลือกเวลาใหม่');}
+    if(previous&&timeSelect.value!==previous){timeSelect.value='';timeSelect.disabled=false;bookingSubmitBtn.disabled=true;showToast('เวลาที่เลือกไม่พอกับระยะเวลาบริการ กรุณาเลือกเวลาใหม่');}
   });
   if(staffPolicy) timeSelect.addEventListener('change',()=>{renderBookingAvailability();});
 

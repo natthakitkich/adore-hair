@@ -166,6 +166,9 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           cat sql-review/staff-scheduling-v4.sql integration/staff-policy-checks.sql | docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1
+          docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -c "NOTIFY pgrst, 'reload schema';"
+          sleep 2
+          TEST_STAFF_POLICY=true node integration/cleanup-rest-run.mjs
       - name: Remove temporary REST container
         if: always()
         run: docker rm -f adore-fixture-rest || true
