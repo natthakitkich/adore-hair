@@ -29,7 +29,7 @@ BEGIN
   END IF;
   -- Same transaction lock as adore_command and adore_owner_command.
   PERFORM pg_advisory_xact_lock(20260912, 1);
-  IF EXISTS(SELECT 1 FROM public.closed_days c WHERE c.date=d::text) THEN
+  IF EXISTS(SELECT 1 FROM public.closed_days c WHERE c.date::date=d) THEN
     RETURN jsonb_build_object('status',403,'error','ร้านปิดทั้งวัน ต้องเปิดร้านก่อนจึงจะเพิ่มคิวใหม่ได้');
   END IF;
   SELECT * INTO block_row FROM public.adore_special_hours r

@@ -22,6 +22,7 @@ const APP_URL = new URL(
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '';
 const OWNER_PIN = process.env.OWNER_PIN || '';
 const PIN_MODE = OWNER_PIN !== '';
+const ATOMIC_SPECIAL = process.env.ATOMIC_SPECIAL_BOOKING === 'true';
 const SESSION_SECRET = process.env.SESSION_SECRET || '';
 
 // จำการเข้าสู่ระบบ 365 วัน
@@ -596,6 +597,21 @@ app.post('/owner/special-bookings', owner, route(async (req, res) => {
 // เพิ่มคิวพิเศษโดยตรง โดยไม่ต้องเปิดช่วงรับคิวล่วงหน้า
 app.post('/owner/special-bookings/direct', owner, route(async (req, res) => {
   const payload = bookingPayload(req.body);
+
+  // Opt in only after the additive RPC has been installed and verified.
+  // Never retry a potentially committed write through the legacy path.
+  if (ATOMIC_SPECIAL) {
+    const result = await db(supabase.rpc('adore_direct_special_v1', { p: payload }));
+    if (result?.status === 201 && result.booking?.id != null) {
+      return res.status(201).json(result.booking);
+    }
+    if ([400, 403, 409].includes(result?.status) && typeof result.error === 'string') {
+      const { status, error, code, block } = result;
+      return res.status(status).json({ error, ...(code ? { code } : {}), ...(block ? { block } : {}) });
+    }
+    throw problem('ระบบบันทึกคิวพิเศษไม่พร้อมใช้งาน กรุณาตรวจสอบคิวก่อนลองใหม่', 503);
+  }
+
   const start = minuteOf(payload.time);
   const end = start + payload.duration_minutes;
 

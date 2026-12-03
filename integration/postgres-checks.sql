@@ -46,3 +46,17 @@ DO $$ BEGIN
 END $$;
 RESET ROLE;
 
+
+-- Verify closed days, partial closure and midnight boundaries against schema fixture.
+SET ROLE service_role;
+DO $$
+DECLARE p jsonb:='{"date":"2030-01-03","time":"10:00:00","stylist":"Bank","name":"Fixture","gender":"male","duration_minutes":60}'; r jsonb;
+BEGIN
+  r:=public.adore_direct_special_v1(p);
+  IF (r->>'status')::int IS DISTINCT FROM 403 THEN RAISE EXCEPTION 'Closed day not protected'; END IF;
+  r:=public.adore_direct_special_v1(jsonb_set(p,'{date}','"2030-01-04"'));
+  IF (r->>'code') IS DISTINCT FROM 'STYLIST_BLOCKED' THEN RAISE EXCEPTION 'Stylist closure not protected'; END IF;
+  r:=public.adore_direct_special_v1(jsonb_set(jsonb_set(p,'{date}','"2030-01-05"'),'{time}','"23:30:00"'));
+  IF (r->>'status')::int IS DISTINCT FROM 400 THEN RAISE EXCEPTION 'Midnight overflow not protected'; END IF;
+END $$;
+RESET ROLE;

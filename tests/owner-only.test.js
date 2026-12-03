@@ -90,3 +90,13 @@ test('owner RPC command dispatch is allowlisted', () => {
     assert.ok(!actions.includes("'" + retired + "'"), retired);
   }
 });
+
+test('atomic special booking is opt-in and does not retry failed mutations', () => {
+  assert.match(server,/process\.env\.ATOMIC_SPECIAL_BOOKING === 'true'/);
+  const route=server.slice(server.indexOf("app.post('/owner/special-bookings/direct'"),server.indexOf('app.use(express.static'));
+  assert.match(route,/if \(ATOMIC_SPECIAL\)/);
+  assert.match(route,/supabase\.rpc\('adore_direct_special_v1', \{ p: payload \}\)/);
+  const atomic=route.slice(route.indexOf('if (ATOMIC_SPECIAL)'),route.indexOf('const start ='));
+  assert.match(atomic,/throw problem/);
+  assert.doesNotMatch(atomic,/\.insert\(|catch\s*\(/);
+});

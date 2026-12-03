@@ -15,12 +15,12 @@ async function freePort(){
   const s=createServer();s.listen(0,'127.0.0.1');await once(s,'listening');
   const port=s.address().port;await new Promise(r=>s.close(r));return port;
 }
-async function startApp(cwd,pin=false){
+async function startApp(cwd,pin=false,atomic=false){
   const fixture=await startFixture();
   const port=await freePort();
   const url='http://127.0.0.1:'+port;
   // Deliberately do not inherit any production credentials.
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{})};
+  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{})};
   const child=spawn(process.execPath,['server.js'],{cwd,env,stdio:['ignore','pipe','pipe']});
   let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
   const stop=async()=>{if(child.exitCode===null){child.kill();await once(child,'exit');}await fixture.close();};
@@ -129,8 +129,8 @@ async function exercise(page,fixture){
   await waitFor(page,'#loginOverlay','visible');
   assert.equal((await page.request.get(new URL('/bookings',page.url()).href)).status(),401);
 }
-async function pinAndAPI(cwd){
-  const app=await startApp(cwd,true);
+async function pinAndAPI(cwd,atomic){
+  const app=await startApp(cwd,true,atomic);
   try{
     assert.equal((await json(app.url,'/bookings')).status,401);
     assert.equal((await json(app.url,'/owner/availability?date='+app.fixture.date)).status,401);
@@ -146,6 +146,10 @@ async function pinAndAPI(cwd){
     assert.equal((await json(app.url,'/owner/availability?date=invalid',{headers})).status,400);
     const conflict=await json(app.url,'/owner/special-bookings/direct',{method:'POST',headers,body:JSON.stringify({date:app.fixture.date,time:'17:30:00',stylist:'Bank',gender:'male',name:'Fixture conflict',service:'ตัดผมชาย',duration_minutes:60})});
     assert.equal(conflict.status,409);assert.equal(conflict.body.code,'BOOKING_CONFLICT');
+    const special=await json(app.url,'/owner/special-bookings/direct',{method:'POST',headers,body:JSON.stringify({date:app.fixture.date,time:'09:00:00',stylist:'Bank',gender:'male',name:'Fixture direct',service:'ตัดผมชาย',duration_minutes:60})});
+    assert.equal(special.status,201);assert.equal(special.body.is_special,true);
+    assert.equal(app.fixture.requests.some(r=>r.path.endsWith('/rpc/adore_direct_special_v1')),atomic);
+    assert.equal(app.fixture.requests.some(r=>r.path.endsWith('/bookings')&&r.method==='POST'),!atomic);
     for(let i=0;i<5;i++)assert.equal((await json(app.url,'/owner/login',{method:'POST',body:JSON.stringify({password:'0000'})})).status,401);
     const blocked=await json(app.url,'/owner/login',{method:'POST',body:JSON.stringify({password:PIN})});
     assert.equal(blocked.status,429);assert.ok(Number(blocked.retry)>0);
@@ -156,11 +160,12 @@ const candidate=resolve('.');
 const baseline=process.env.ADORE_BASELINE;
 assert.ok(baseline,'ADORE_BASELINE must point to isolated baseline checkout');
 await mkdir('test-results',{recursive:true});
-await pinAndAPI(candidate);
+await pinAndAPI(candidate,false);
+await pinAndAPI(candidate,true);
 const browser=await chromium.launch({headless:true});
 try{
   for(const size of [{width:1280,height:900},{width:390,height:844}]){
-    const a=await startApp(baseline),b=await startApp(candidate);
+    const a=await startApp(baseline),b=await startApp(candidate,false,true);
     let pa,pb;
     try{
       pa=await openPage(browser,a,size);pb=await openPage(browser,b,size);

@@ -38,6 +38,16 @@ export async function startFixture() {
         if(body.p_matches===true)return send({status:200});
         pinFailures++;return send({status:401});
       }
+      if (name === 'rpc/adore_direct_special_v1') {
+        const p=body.p;
+        if(minute(p.time)+p.duration_minutes>1440)return send({status:400,error:'Invalid time'});
+        if(closed.some(r=>r.date===p.date))return send({status:403,error:'Shop closed'});
+        const block=rules.find(r=>r.date===p.date&&r.stylist===p.stylist&&r.kind==='closed'&&minute(p.time)>=r.start_min&&minute(p.time)<r.end_min);
+        if(block)return send({status:409,error:'Stylist blocked',code:'STYLIST_BLOCKED',block});
+        if([...bookings,...pending].some(r=>overlap(r,p)))return send({status:409,error:'Booking conflict',code:'BOOKING_CONFLICT'});
+        const row={...p,id:nextId++,is_special:true};bookings.push(row);
+        return send({status:201,booking:row});
+      }
       if (name === 'rpc/adore_owner_command' || name === 'rpc/adore_command') {
         const {p_action:action,p} = body;
         if (action === 'hours_list') return send({shop_closed:closed.some(r=>r.date===p.date),rules:rules.filter(r=>r.date===p.date)});
