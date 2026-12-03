@@ -16,6 +16,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Match current Render runtime
+        run: |
+          node --version
+          npm --version
+          test "$(node -v)" = "v22.16.0"
+          test "$(npm -v)" = "10.9.2"
       - name: Syntax checks
         run: |
           node --version
@@ -31,6 +40,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Match current Render runtime
+        run: |
+          node --version
+          npm --version
+          test "$(node -v)" = "v22.16.0"
+          test "$(npm -v)" = "10.9.2"
       - name: Install test runtime (no production secrets)
         run: |
           npm ci --omit=dev --ignore-scripts --no-audit --no-fund
@@ -65,6 +83,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Match current Render runtime
+        run: |
+          node --version
+          npm --version
+          test "$(node -v)" = "v22.16.0"
+          test "$(npm -v)" = "10.9.2"
       - name: Test proposed SQL on disposable PostgreSQL
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -84,6 +111,31 @@ jobs:
           cat "$RUNNER_TEMP/direct-a.txt" "$RUNNER_TEMP/direct-b.txt"
           test "$(cat "$RUNNER_TEMP/direct-a.txt" "$RUNNER_TEMP/direct-b.txt" | grep -xE '201|409' | sort | paste -sd, -)" = "201,409"
           echo "PASS SQL permissions, durable limits, expiry, and concurrent direct special conflicts"
+      - name: Start isolated PostgREST (no cloud project)
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < integration/postgrest-fixture.sql
+          network="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$PG_CONTAINER")"
+          test -n "$network"
+          docker run -d --name adore-fixture-rest --network "$network" -p 127.0.0.1:54321:3000 \
+            -e PGRST_DB_URI=postgres://authenticator:fixture-only-rest-password@postgres:5432/postgres \
+            -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon \
+            -e PGRST_JWT_SECRET=fixture-only-jwt-secret-not-a-real-credential-1234 \
+            postgrest/postgrest:v14.18
+          for i in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:54321/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs adore-fixture-rest
+          exit 1
+      - name: Test real PostgREST and Supabase JS on loopback
+        run: |
+          npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+          node integration/postgrest-run.mjs
+      - name: Remove temporary REST container
+        if: always()
+        run: docker rm -f adore-fixture-rest || true
 
   dependency-audit:
     runs-on: ubuntu-24.04
@@ -92,6 +144,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Match current Render runtime
+        run: |
+          node --version
+          npm --version
+          test "$(node -v)" = "v22.16.0"
+          test "$(npm -v)" = "10.9.2"
       - name: Resolve production dependencies
         run: |
           node --version
