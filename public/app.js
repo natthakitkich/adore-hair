@@ -1,5 +1,4 @@
 const API = '';
-const OWNER_PIN = '1234';
 
 /* =========================
    ELEMENTS
@@ -9,10 +8,6 @@ const loginBtn = document.getElementById('loginBtn');
 const pinInput = document.getElementById('pin');
 const loginMsg = document.getElementById('loginMsg');
 const logoutBtn = document.getElementById('logoutBtn');
-
-/* 🔊 SOUND BANNER (NEW) */
-const soundBanner = document.getElementById('soundBanner');
-const enableSoundBtn = document.getElementById('enableSoundBtn');
 
 const calendarTitle = document.getElementById('calendarTitle');
 const calendarDaysEl = document.getElementById('calendarDays');
@@ -65,51 +60,7 @@ let editingBooking = null;
 let viewMonth = new Date(selectedDate).getMonth();
 let viewYear = new Date(selectedDate).getFullYear();
 
-/* =========================
-   🔊 SOUND ENABLE (NEW)
-========================= */
-function isIOS() {
-  return /iPad|iPhone|iPod/.test(navigator.userAgent);
-}
-
-function showSoundBannerIfNeeded() {}
-
-/* =========================
-   LOGIN
-========================= */
-loginBtn.onclick = () => {
-  const pin = pinInput.value.trim();
-  loginMsg.textContent = '';
-
-  if (pin.length !== 4) {
-    loginMsg.textContent = 'กรุณาใส่ PIN 4 หลัก';
-    return;
-  }
-
-  if (pin !== OWNER_PIN) {
-    loginMsg.textContent = 'รหัสผ่านไม่ถูกต้อง';
-    return;
-  }
-
-  localStorage.setItem('adore_logged_in', '1');
-  loginOverlay.classList.add('hidden');
-  init();
-
-  showSoundBannerIfNeeded();
-};
-
-logoutBtn.onclick = () => {
-  localStorage.removeItem('adore_logged_in');
-  location.reload();
-};
-
-document.addEventListener('DOMContentLoaded', () => {
-  if (localStorage.getItem('adore_logged_in') === '1') {
-    loginOverlay.classList.add('hidden');
-    init();
-    showSoundBannerIfNeeded();
-  }
-});
+/* Authentication is handled by online-owner.js via the server session API. */
 
 /* =========================
    INIT

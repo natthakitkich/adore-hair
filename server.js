@@ -52,10 +52,7 @@ const supabase = createClient(
 app.disable('x-powered-by');
 
 app.use(express.json({
-  limit: '1mb',
-  verify(req, res, buffer) {
-    req.rawBody = buffer;
-  }
+  limit: '1mb'
 }));
 
 app.use((req, res, next) => {
@@ -278,18 +275,6 @@ async function bookingDates() {
   return dates;
 }
 
-function publicRequest(request) {
-  return {
-    booking_code: request.booking_code,
-    date: request.date,
-    time: request.time,
-    gender: request.gender,
-    duration_minutes: request.duration_minutes,
-    status: request.status,
-    notified: Boolean(request.line_sent_at)
-  };
-}
-
 function bookingPayload(body) {
   const payload = {
     date: String(body.date || ''),
@@ -387,9 +372,9 @@ app.post('/owner/logout', (req, res) => {
 });
 
 // ส่งหน้าเว็บเดิม พร้อมส่วนเสริม
-async function sendPage(res, filename, mode) {
+async function sendOwnerPage(res) {
   let html = await readFile(
-    path.join(PUBLIC_DIR, filename),
+    path.join(PUBLIC_DIR, 'index.html'),
     'utf8'
   );
 
@@ -398,31 +383,10 @@ async function sendPage(res, filename, mode) {
     '<link rel="stylesheet" href="/online.css"><link rel="stylesheet" href="/special-hours.css"></head>'
   );
 
-  if (mode === 'owner') {
-    // ให้เบราว์เซอร์โหลดไฟล์ปิดเสียงฉบับใหม่
-    html = html.replace(
-      /alert-audio\.js(?:\?[^"']*)?/g,
-      'alert-audio.js?v=no-audio-1'
-    );
-
-    html = html.replace(
-      /<\/body\s*>/i,
-      '<script src="/online-owner.js"></script><script src="/special-hours.js"></script></body>'
-    );
-  } else {
-    const entry = `
-      <section class="online-entry">
-        <a href="/book.html">
-          จองคิวตัดผม / ตรวจสอบการจอง
-        </a>
-        <p>ตัดผมชาย · ตัดผมหญิง</p>
-      </section>
-    `;
-
-    html = /<\/main\s*>/i.test(html)
-      ? html.replace(/<\/main\s*>/i, `${entry}</main>`)
-      : html.replace(/<\/body\s*>/i, `${entry}</body>`);
-  }
+  html = html.replace(
+    /<\/body\s*>/i,
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script></body>'
+  );
 
   res.setHeader('Cache-Control', 'no-store');
   res.type('html').send(html);
@@ -431,10 +395,11 @@ async function sendPage(res, filename, mode) {
 app.get(
   ['/', '/index.html'],
   route(async (req, res) => {
-    await sendPage(res, 'index.html', 'owner');
+    await sendOwnerPage(res);
   })
 );
 
+// Retired customer booking and LINE endpoints remain explicitly unavailable.
 app.use(['/queue', '/queue.html', '/book.html', '/api/public', '/line/webhook', '/public-calendar', '/public-closed-days'], (req, res) => {
   res.status(410).send('ร้านใช้ระบบจัดการคิวภายในเท่านั้น');
 });
@@ -571,7 +536,6 @@ app.post('/owner/special-bookings/direct', owner, route(async (req, res) => {
   const payload = bookingPayload(req.body);
   const start = minuteOf(payload.time);
   const end = start + payload.duration_minutes;
-  const overrideBlock = req.body.override_block === true;
 
   if (end > 1440) {
     throw problem('เวลานัดต้องจบภายในวันเดียวกัน');
