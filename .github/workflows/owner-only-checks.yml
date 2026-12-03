@@ -32,6 +32,8 @@ jobs:
           find public lib tests -name '*.js' -exec sh -c 'for file do node --check "$file" || exit 1; done' sh {} +
       - name: Unit and static regression checks
         run: npm test
+      - name: Offline backup audit fixture tests
+        run: python3 integration/test-private-backup-check.py
 
   isolated-browser:
     runs-on: ubuntu-24.04
