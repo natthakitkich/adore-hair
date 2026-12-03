@@ -513,12 +513,12 @@ async function sendOwnerPage(res) {
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/special-hours.css">' + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '</head>'
+    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '</head>'
   );
 
   html = html.replace(
     /<\/body\s*>/i,
-    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script>' + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + '</body>'
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + '</body>'
   );
 
   res.setHeader('Cache-Control', 'no-store');
