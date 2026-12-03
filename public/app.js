@@ -31,9 +31,6 @@ const closureDate = document.getElementById('closureDate');
 const closureStatus = document.getElementById('closureStatus');
 const toggleClosureBtn = document.getElementById('toggleClosureBtn');
 
-const togglePublicClosureBtn = document.getElementById(
-  'togglePublicClosureBtn'
-);
 const closeClosure = document.getElementById('closeClosure');
 
 /* EDIT MODAL */
@@ -585,10 +582,7 @@ function renderTimeOptions() {
 bookingForm.onsubmit = async event => {
   event.preventDefault();
 
-  /*
-   * ปิดเฉพาะหน้าลูกค้า
-   * ไม่กระทบการจองหลังบ้าน
-   */
+  // ป้องกันการจองในวันปิดร้าน
   if (isSelectedDateClosed()) {
     showToast(
       'ร้านปิด กรุณาเลือกวันอื่น'

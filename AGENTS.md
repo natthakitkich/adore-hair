@@ -7,3 +7,5 @@
 - Keep secrets in server-side environment variables; never commit real credentials.
 - Work on a separate branch, test against isolated fixtures, and request approval before merging to main or deploying.
 - Report every changed/deleted file, rationale, verification and remaining risks. Provide complete replacement files via the branch, not manual snippets.
+
+- Optional PIN authentication must be server-side only, rate-limited, and configured in the hosting environment. Never commit the owner's PIN or weaken session signing.

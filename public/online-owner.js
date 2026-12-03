@@ -223,19 +223,31 @@
     return response;
   };
 
-  localStorage.removeItem('adore_logged_in');
+  // Clear any obsolete client-side login marker; server cookie is authoritative.
+  try { localStorage.removeItem('adore_logged_in'); } catch {}
 
-  pinInput.removeAttribute('maxlength');
-  pinInput.removeAttribute('pattern');
-  pinInput.setAttribute('inputmode', 'text');
+  const pinMode = document.documentElement.dataset.loginMode === 'pin';
   pinInput.autocomplete = 'current-password';
-  pinInput.placeholder = 'รหัสผ่านเจ้าของร้าน';
+
+  if (pinMode) {
+    pinInput.maxLength = 4;
+    pinInput.pattern = '[0-9]{4}';
+    pinInput.setAttribute('inputmode', 'numeric');
+    pinInput.placeholder = '••••';
+  } else {
+    pinInput.removeAttribute('maxlength');
+    pinInput.removeAttribute('pattern');
+    pinInput.setAttribute('inputmode', 'text');
+    pinInput.placeholder = 'รหัสผ่านเจ้าของร้าน';
+  }
 
   const loginDescription =
     loginOverlay.querySelector('.modalBody p');
 
   if (loginDescription) {
-    loginDescription.textContent = 'กรอกรหัสผ่านเจ้าของร้าน';
+    loginDescription.textContent = pinMode
+      ? 'กรุณาใส่ PIN 4 หลัก'
+      : 'กรอกรหัสผ่านเจ้าของร้าน';
   }
 
   async function start() {
@@ -252,9 +264,14 @@
   }
 
   loginBtn.onclick = async () => {
-    loginBtn.disabled = true;
+    if (loginBtn.disabled) return;
     loginMsg.textContent = '';
+    if (pinMode && !/^[0-9]{4}$/.test(pinInput.value)) {
+      loginMsg.textContent = 'กรุณาใส่ PIN 4 หลัก';
+      return;
+    }
 
+    loginBtn.disabled = true;
     try {
       await call('/owner/login', {
         method: 'POST',

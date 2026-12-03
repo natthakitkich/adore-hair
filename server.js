@@ -8,6 +8,7 @@ import {
   timingSafeEqual
 } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { createPinGuard, isFourDigitPin } from './lib/pin-auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -19,6 +20,8 @@ const APP_URL = new URL(
 );
 
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '';
+const OWNER_PIN = process.env.OWNER_PIN || '';
+const PIN_MODE = OWNER_PIN !== '';
 const SESSION_SECRET = process.env.SESSION_SECRET || '';
 
 // จำการเข้าสู่ระบบ 365 วัน
@@ -37,6 +40,11 @@ if (
     'และ SESSION_SECRET อย่างน้อย 32 ตัว'
   );
 }
+
+if (PIN_MODE && !isFourDigitPin(OWNER_PIN)) {
+  throw new Error('OWNER_PIN ต้องเป็นตัวเลข 4 หลัก');
+}
+const checkPin = PIN_MODE ? createPinGuard({ pin: OWNER_PIN }) : null;
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -336,12 +344,26 @@ function bookingConflict(rows, payload) {
   );
 }
 
-// เข้าสู่ระบบ
+// เข้าสู่ระบบ: PIN mode is opt-in; removing OWNER_PIN restores password mode.
+const passwordLoginLimit = limit('login', 20, 15 * 60000);
 app.post(
   '/owner/login',
-  limit('login', 20, 15 * 60000),
+  (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return PIN_MODE ? next() : passwordLoginLimit(req, res, next);
+  },
   route(async (req, res) => {
-    if (!same(req.body.password || '', OWNER_PASSWORD)) {
+    const credential = req.body?.password;
+    if (PIN_MODE) {
+      const result = checkPin(credential, req.ip);
+      if (!result.ok) {
+        if (result.status === 429) {
+          res.setHeader('Retry-After', String(result.retryAfter));
+          throw problem('กรอก PIN ผิดหลายครั้ง กรุณาลองใหม่ภายหลัง', 429);
+        }
+        throw problem('PIN ไม่ถูกต้อง', 401);
+      }
+    } else if (typeof credential !== 'string' || !same(credential, OWNER_PASSWORD)) {
       throw problem('รหัสผ่านไม่ถูกต้อง', 401);
     }
 
@@ -377,6 +399,9 @@ async function sendOwnerPage(res) {
     path.join(PUBLIC_DIR, 'index.html'),
     'utf8'
   );
+
+  // Publish the login mode, never the PIN or password.
+  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '">');
 
   html = html.replace(
     /<\/head\s*>/i,
