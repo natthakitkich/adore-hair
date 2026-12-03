@@ -23,3 +23,24 @@ jobs:
           find public lib tests -name '*.js' -exec sh -c 'for file do node --check "$file" || exit 1; done' sh {} +
       - name: Unit and static regression checks
         run: npm test
+
+  isolated-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install test runtime (no production secrets)
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1 cors@2.8.5
+          npx playwright install --with-deps chromium
+      - name: Prepare original baseline
+        run: |
+          git fetch --depth=1 origin 293174378d064a0cd3c086e8243cbdc7b63a72cf
+          git worktree add --detach "$RUNNER_TEMP/adore-baseline" FETCH_HEAD
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/adore-baseline/node_modules"
+      - name: Run actual server and browser against local fixtures
+        env:
+          ADORE_BASELINE: ${{ runner.temp }}/adore-baseline
+        run: node integration/run.mjs

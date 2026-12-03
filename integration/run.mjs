@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { chromium } from 'playwright';
+import { startFixture } from './fixture.mjs';
+
+const PASSWORD='fixture-only-password-47';
+const PIN='7392';
+const SECRET='fixture-only-session-secret-0123456789-abcdef';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function freePort(){
+  const s=createServer();s.listen(0,'127.0.0.1');await once(s,'listening');
+  const port=s.address().port;await new Promise(r=>s.close(r));return port;
+}
+async function startApp(cwd,pin=false){
+  const fixture=await startFixture();
+  const port=await freePort();
+  const url='http://127.0.0.1:'+port;
+  // Deliberately do not inherit any production credentials.
+  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{})};
+  const child=spawn(process.execPath,['server.js'],{cwd,env,stdio:['ignore','pipe','pipe']});
+  let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
+  const stop=async()=>{if(child.exitCode===null){child.kill();await once(child,'exit');}await fixture.close();};
+  try{
+    for(let i=0;i<100;i++){
+      if(child.exitCode!==null)throw Error('Server exited: '+logs);
+      try{if((await fetch(url)).ok)return {url,fixture,stop};}catch{}
+      await sleep(100);
+    }
+    throw Error('Server startup timed out: '+logs);
+  }catch(e){await stop();throw e;}
+}
+async function json(url,path,options={}){
+  const response=await fetch(url+path,{...options,headers:{'Content-Type':'application/json',...options.headers}});
+  return {status:response.status,body:await response.json().catch(()=>null),cookie:response.headers.get('set-cookie'),retry:response.headers.get('retry-after')};
+}
+function waitFor(page,selector,condition){
+  return page.waitForFunction(({selector,condition})=>{
+    const el=document.querySelector(selector);
+    if(!el)return false;
+    if(condition==='enabled')return !el.disabled&&!!el.value;
+    if(condition==='hidden')return el.classList.contains('hidden');
+    if(condition==='visible')return !el.classList.contains('hidden');
+    return el.textContent.includes(condition);
+  },{selector,condition});
+}
+async function settled(page){
+  await waitFor(page,'#time','enabled');
+  await waitFor(page,'#list','Fixture Existing');
+  await page.waitForFunction(()=>[...document.querySelectorAll('#time option')].some(x=>x.value==='17:00:00'&&x.disabled));
+  await page.evaluate(()=>document.fonts.ready);
+}
+const selectors=['#calendarDays','.calendarStats','.summary','#bookingForm','#time','#serviceChoice','#ownerChatName','#bookingSubmitBtn','#list','#shDisclosure'];
+async function layout(page){
+  return page.evaluate(selectors=>Object.fromEntries(selectors.map(s=>{
+    const el=document.querySelector(s),r=el.getBoundingClientRect(),c=getComputedStyle(el);
+    return [s,{x:Math.round(r.x),y:Math.round(r.y+scrollY),width:Math.round(r.width),height:Math.round(r.height),font:c.fontFamily,fontSize:c.fontSize,color:c.color,background:c.backgroundColor,borderRadius:c.borderRadius,display:c.display}];
+  })),selectors);
+}
+async function openPage(browser,app,size){
+  const context=await browser.newContext({viewport:size,timezoneId:'Asia/Bangkok',locale:'th-TH',reducedMotion:'reduce'});
+  // All page requests must target the local test server. No external fonts or services.
+  await context.route('**/*',route=>new URL(route.request().url()).origin===app.url?route.continue():route.abort());
+  const page=await context.newPage();
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(app.url);
+  await page.locator('#pin').fill(PASSWORD);
+  await page.locator('#loginBtn').click();
+  await waitFor(page,'#loginOverlay','hidden');
+  await settled(page);
+  assert.deepEqual(errors,[],'browser errors on initialization');
+  return {context,page,errors};
+}
+async function exercise(page,fixture){
+  await page.locator('#time').selectOption('13:00:00');
+  await page.locator('#name').fill('Fixture New');
+  await page.locator('label[for="g-male"]').click();
+  await page.locator('#serviceChoice').selectOption('ตัดผมชาย');
+  await page.locator('#ownerChatName').fill('Fixture Chat');
+  await page.locator('label[for="ownerDeposit-yes"]').click();
+  await page.locator('#note').fill('Fixture note');
+  await page.locator('#bookingSubmitBtn').click();
+  await waitFor(page,'#list','Fixture New');
+  const row=fixture.bookings.find(r=>r.name==='Fixture New');
+  assert.ok(row);assert.equal(row.duration_minutes,60);assert.match(row.note,/ADORE_BOOKING_EXTRA_V1/);assert.match(row.note,/Fixture Chat/);assert.match(row.note,/"deposit":"yes"/);
+  const card=page.locator('.booking-card').filter({hasText:'Fixture New'});
+  await card.locator('.toggle-detail').click();
+  await card.locator('.manage-btn').click();
+  await waitFor(page,'#editOverlay','visible');
+  await waitFor(page,'#editTime','enabled');
+  await page.waitForFunction(()=>!document.querySelector('#saveEdit').disabled && document.querySelector('#ownerEditChatName').value==='Fixture Chat');
+  await page.locator('#editName').fill('Fixture Edited');
+  await page.locator('#saveEdit').click();
+  await waitFor(page,'#list','Fixture Edited');
+  assert.ok(fixture.bookings.some(r=>r.name==='Fixture Edited'&&r.note.includes('Fixture Chat')));
+  await page.locator('#shDisclosure summary').click();
+  await page.locator('#shOpenSpecial').click();
+  await waitFor(page,'#shSpecialTime','enabled');
+  await page.locator('#shSpecialTime').selectOption('10:30:00');
+  await page.locator('#shSpecialName').fill('Fixture Special');
+  await page.locator('#shSpecialGender').selectOption('female');
+  await page.locator('#shSpecialService').selectOption('ตัดผมหญิง');
+  await page.locator('#shSpecialSave').click();
+  await waitFor(page,'#list','Fixture Special');
+  assert.ok(fixture.bookings.some(r=>r.name==='Fixture Special'&&r.is_special));
+  await page.locator('#manageClosedDaysBtn').click();
+  await page.locator('#toggleClosureBtn').click();
+  await waitFor(page,'#confirmOverlay','visible');
+  await page.locator('#confirmOk').click();
+  await page.waitForFunction(()=>document.querySelector('#bookingSubmitBtn').disabled&&document.querySelector('#closureStatus').textContent.includes('ปิดร้านทั้งวัน'));
+  assert.ok(fixture.closed.some(r=>r.date===fixture.date));assert.equal(fixture.bookings.length,3);
+  await page.locator('#toggleClosureBtn').click();
+  await waitFor(page,'#confirmOverlay','visible');
+  await page.locator('#confirmOk').click();
+  await page.waitForFunction(()=>!document.querySelector('#bookingSubmitBtn').disabled);
+  await page.locator('#closeClosure').click();
+  const edited=page.locator('.booking-card').filter({hasText:'Fixture Edited'});
+  if(!(await edited.locator('.manage-btn').isVisible()))await edited.locator('.toggle-detail').click();
+  await edited.locator('.manage-btn').click();
+  await page.locator('#deleteEdit').click();
+  await waitFor(page,'#confirmOverlay','visible');
+  await page.locator('#confirmOk').click();
+  await page.waitForFunction(()=>![...document.querySelectorAll('.booking-card')].some(e=>e.textContent.includes('Fixture Edited')));
+  assert.equal(fixture.bookings.length,2);
+  await page.locator('#logoutBtn').click();
+  await waitFor(page,'#loginOverlay','visible');
+  assert.equal((await page.request.get('/bookings')).status(),401);
+}
+async function pinAndAPI(cwd){
+  const app=await startApp(cwd,true);
+  try{
+    assert.equal((await json(app.url,'/bookings')).status,401);
+    assert.equal((await json(app.url,'/owner/availability?date='+app.fixture.date)).status,401);
+    for(const route of ['/book.html','/queue.html','/line/webhook','/api/public/slots']){
+      assert.equal((await fetch(app.url+route)).status,410,route);
+    }
+    const login=await json(app.url,'/owner/login',{method:'POST',body:JSON.stringify({password:PIN})});
+    assert.equal(login.status,200);assert.match(login.cookie,/HttpOnly/);assert.match(login.cookie,/SameSite=Strict/);
+    const headers={Cookie:login.cookie.split(';')[0]};
+    const availability=await json(app.url,'/owner/availability?date='+app.fixture.date,{headers});
+    assert.equal(availability.status,200);assert.equal(availability.body.bookings.length,1);
+    assert.equal(availability.body.pending.length,1);assert.equal('phone' in availability.body.pending[0],false);
+    assert.equal((await json(app.url,'/owner/availability?date=invalid',{headers})).status,400);
+    const conflict=await json(app.url,'/owner/special-bookings/direct',{method:'POST',headers,body:JSON.stringify({date:app.fixture.date,time:'17:30:00',stylist:'Bank',gender:'male',name:'Fixture conflict',service:'ตัดผมชาย',duration_minutes:60})});
+    assert.equal(conflict.status,409);assert.equal(conflict.body.code,'BOOKING_CONFLICT');
+    for(let i=0;i<5;i++)assert.equal((await json(app.url,'/owner/login',{method:'POST',body:JSON.stringify({password:'0000'})})).status,401);
+    const blocked=await json(app.url,'/owner/login',{method:'POST',body:JSON.stringify({password:PIN})});
+    assert.equal(blocked.status,429);assert.ok(Number(blocked.retry)>0);
+    console.log('PASS actual Express authentication, retired routes, availability and conflict rejection');
+  }finally{await app.stop();}
+}
+const candidate=resolve('.');
+const baseline=process.env.ADORE_BASELINE;
+assert.ok(baseline,'ADORE_BASELINE must point to isolated baseline checkout');
+await mkdir('test-results',{recursive:true});
+await pinAndAPI(candidate);
+const browser=await chromium.launch({headless:true});
+try{
+  for(const size of [{width:1280,height:900},{width:390,height:844}]){
+    const a=await startApp(baseline),b=await startApp(candidate);
+    let pa,pb;
+    try{
+      pa=await openPage(browser,a,size);pb=await openPage(browser,b,size);
+      const before=await layout(pa.page),after=await layout(pb.page);
+      console.log('Layout comparison '+size.width,JSON.stringify({before,after}));
+      for(const s of selectors){
+        for(const key of ['x','y','width','height'])assert.ok(Math.abs(before[s][key]-after[s][key])<=2,'Layout mismatch '+size.width+' '+s+' '+key);
+        for(const key of ['font','fontSize','color','background','borderRadius','display'])assert.equal(after[s][key],before[s][key],s+' '+key);
+      }
+      await pa.page.screenshot({path:'test-results/baseline-'+size.width+'.png',fullPage:true,animations:'disabled'});
+      await pb.page.screenshot({path:'test-results/candidate-'+size.width+'.png',fullPage:true,animations:'disabled'});
+      await exercise(pb.page,b.fixture);
+      assert.deepEqual(pb.errors,[],'candidate browser runtime errors');
+      console.log('PASS browser booking/edit/special/closure/delete/logout and layout '+size.width);
+    }finally{await pa?.context.close();await pb?.context.close();await a.stop();await b.stop();}
+  }
+}finally{await browser.close();}

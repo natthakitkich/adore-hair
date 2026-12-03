@@ -1,0 +1,81 @@
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+const minute = value => {
+  const [h, m] = String(value).split(':').map(Number);
+  return h * 60 + m;
+};
+const overlap = (a,b) => a.date === b.date && a.stylist === b.stylist &&
+  minute(a.time) < minute(b.time) + Number(b.duration_minutes || 60) &&
+  minute(b.time) < minute(a.time) + Number(a.duration_minutes || 60);
+
+export async function startFixture() {
+  const date = today();
+  const bookings = [{id:1,date,time:'15:00:00',stylist:'Bank',name:'Fixture Existing',phone:'',gender:'male',service:'ตัดผมชาย',note:'',duration_minutes:60,is_special:false}];
+  const pending = [{id:'fixture-pending',date,time:'17:00:00',stylist:'Bank',status:'pending',duration_minutes:60,customer_name:'Fixture Pending',phone:''}];
+  const closed = [];
+  const rules = [];
+  const requests = [];
+  let nextId = 2;
+  const server = createServer(async (req,res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    const name = url.pathname.replace('/rest/v1/','');
+    requests.push({method:req.method,path:url.pathname});
+    const send = (value,status=200) => {
+      res.writeHead(status,{'Content-Type':'application/json','Content-Range':'0-0/*'});
+      res.end(JSON.stringify(value));
+    };
+    const fail = message => send({code:'P0001',message,details:null,hint:null},409);
+    try {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const raw = Buffer.concat(chunks).toString();
+      const body = raw ? JSON.parse(raw) : {};
+      if (name === 'rpc/adore_owner_command' || name === 'rpc/adore_command') {
+        const {p_action:action,p} = body;
+        if (action === 'hours_list') return send({shop_closed:closed.some(r=>r.date===p.date),rules:rules.filter(r=>r.date===p.date)});
+        if (action === 'close') { if(!closed.some(r=>r.date===p.date)) closed.push({date:p.date}); return send({success:true}); }
+        if (action === 'open') { const i=closed.findIndex(r=>r.date===p.date);if(i>=0)closed.splice(i,1);return send({success:true}); }
+        if (action === 'hours_preview') return send({affected:[],confirm_token:'fixture-confirmation'});
+        if (action === 'hours_add') {rules.push({...p,id:'fixture-rule-'+rules.length});return send({success:true});}
+        if (action === 'booking_create' || action === 'special_booking_create' || action === 'booking_update') {
+          if(closed.some(r=>r.date===p.date))return fail('Shop closed');
+          if([...bookings,...pending].some(r=>String(r.id)!==String(p.id)&&overlap(r,p)))return fail('Booking conflict');
+          if(rules.some(r=>r.date===p.date&&r.stylist===p.stylist&&r.kind==='closed'&&minute(p.time)>=r.start_min&&minute(p.time)<r.end_min))return fail('Stylist blocked');
+          if(action==='booking_update'){
+            const i=bookings.findIndex(r=>String(r.id)===String(p.id));if(i<0)return fail('Not found');
+            bookings[i]={...bookings[i],...p,id:bookings[i].id};return send({success:true});
+          }
+          const row={...p,id:nextId++,is_special:action==='special_booking_create'};
+          bookings.push(row);return send({success:true,id:row.id});
+        }
+        if(action==='booking_delete'){
+          const i=bookings.findIndex(r=>String(r.id)===String(p.id));if(i>=0)bookings.splice(i,1);
+          return send({success:true});
+        }
+        return send({message:'Unexpected RPC '+action},500);
+      }
+      const table = {bookings,online_requests:pending,closed_days:closed,adore_special_hours:rules,public_closed_days:[]}[name];
+      if(!table)return send({message:'Unexpected fixture endpoint '+name},500);
+      if(req.method==='POST'&&name==='bookings'){
+        const row={...body,id:nextId++};bookings.push(row);
+        return send(String(req.headers.accept).includes('object+json')?row:[row],201);
+      }
+      if(req.method!=='GET'&&req.method!=='HEAD')return send({message:'Unexpected method'},500);
+      let rows=table.slice();
+      for(const [k,v] of url.searchParams)if(v.startsWith('eq.'))rows=rows.filter(r=>String(r[k])===v.slice(3));
+      const order=url.searchParams.get('order')?.split('.')[0];
+      if(order)rows.sort((a,b)=>String(a[order]??'').localeCompare(String(b[order]??'')));
+      const offset=Number(url.searchParams.get('offset')||0);
+      const limit=Number(url.searchParams.get('limit')||1000);
+      rows=rows.slice(offset,offset+limit);
+      const select=url.searchParams.get('select');
+      if(select&&select!=='*') rows=rows.map(r=>Object.fromEntries(select.split(',').map(k=>[k,r[k]])));
+      return send(String(req.headers.accept).includes('object+json')?rows[0]??null:rows);
+    } catch(error){return send({message:String(error)},500);}
+  });
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  return {url:'http://127.0.0.1:'+server.address().port,date,bookings,pending,closed,rules,requests,close:()=>new Promise(resolve=>server.close(resolve))};
+}
