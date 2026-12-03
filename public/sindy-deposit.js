@@ -20,7 +20,8 @@ function panel(prefix,anchor,staff,kind){
   });
   amount.addEventListener('input',e=>{
     if(e.isComposing)return;
-    if(digits(amount.value)||amount.value===historicAmount){lastAmount=amount.value;return;}
+    if(digits(amount.value)){historicAmount='';lastAmount=amount.value;return;}
+    if(historicAmount&&amount.value===historicAmount){lastAmount=amount.value;return;}
     amount.value=lastAmount;
   });
   amount.addEventListener('compositionend',()=>amount.dispatchEvent(new Event('input',{bubbles:true})));
