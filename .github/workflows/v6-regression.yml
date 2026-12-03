@@ -1,7 +1,7 @@
 name: V6 regression tests
 on:
   push:
-    branches: ['feature/v6-booking-timeline','fix/v6-mobile-controls','feature/v7-sindy-deposit']
+    branches: ['feature/v6-booking-timeline','fix/v6-mobile-controls','feature/v7-sindy-deposit','fix/v7.1-deposit-ui']
   pull_request:
     branches: [main]
 permissions:
@@ -24,6 +24,7 @@ jobs:
           node --check public/special-hours.js
           node --check public/booking-timeline.js
           node --check public/sindy-deposit.js
+          node --check public/booking-extras.js
       - run: npm test
       - name: Browser smoke test (desktop and mobile)
         shell: bash
@@ -69,4 +70,14 @@ jobs:
           docker exec v7-test-db pg_isready -U postgres -h 127.0.0.1
           for file in test/fixtures/v7-db-setup.sql db/v7-sindy-deposits.sql test/fixtures/v7-db-checks.sql test/fixtures/v7-backup-setup.sql db/v7-deposit-backup.sql test/fixtures/v7-backup-checks.sql; do
             docker exec -i v7-test-db psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$file"
+          done
+      - name: V7.1 full owner page regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          node test/fixtures/v71-full-page.mjs
+          browser=$(command -v google-chrome || command -v chromium)
+          for size in 390,844 1280,900; do
+            "$browser" --headless --no-sandbox --disable-gpu --virtual-time-budget=12000 --window-size="$size" --dump-dom "file://$PWD/public/.v71-full-page-test.html" > /tmp/v71-full.html
+            grep -F '<pre id="v71-result">V71_FULL_PAGE_PASS</pre>' /tmp/v71-full.html || { grep '<pre id="v71-result">' /tmp/v71-full.html; exit 1; }
           done

@@ -12,3 +12,10 @@ body:has(#bookingForm) .deposit-panel[hidden],body:has(#bookingForm) .deposit-pa
 .deposit-tag[data-status=pending]{color:var(--sg-mid-text);}
 body:has(#bookingForm) .deposit-panel input[type=file]{font-size:13px;padding:8px;min-width:0;}
 .deposit-panel input[type=file]::file-selector-button{border:1px solid var(--sg-line);background:var(--sg-active);color:var(--sg-text);border-radius:9px;padding:6px 8px;margin-right:6px;font:inherit;}
+
+body:has(#bookingForm) .deposit-panel {max-width:100%;width:100%;box-sizing:border-box;}
+body:has(#bookingForm) .deposit-choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:var(--sg-field);padding:4px;border:1px solid var(--sg-line);border-radius:15px;}
+body:has(#bookingForm) .deposit-choices .deposit-choice {min-width:0;width:100%;min-height:44px;margin:0;border-radius:11px;border:1px solid transparent;background:transparent;color:var(--sg-text);font-weight:600;box-shadow:none;}
+body:has(#bookingForm) .deposit-choices .deposit-choice[aria-pressed=true]{background:var(--sg-active);border-color:var(--sg-line);box-shadow:0 1px 4px rgba(0,0,0,.10);}
+body:has(#bookingForm) .deposit-choices .deposit-choice[aria-pressed=true]:last-child{background:var(--sg-blue);color:#fff;}
+.deposit-legacy {color:var(--sg-muted);overflow-wrap:anywhere;}
