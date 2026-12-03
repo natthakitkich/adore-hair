@@ -602,7 +602,9 @@ bookingForm.onsubmit = async event => {
         .trim() || null
   };
 
-  const res = await ownerFetch(
+  let res;
+  try {
+    res = await ownerFetch(
     `${API}/bookings`,
     {
       method: 'POST',
@@ -613,7 +615,11 @@ bookingForm.onsubmit = async event => {
 
       body: JSON.stringify(payload)
     }
-  );
+    );
+  } catch {
+    showToast('ไม่สามารถยืนยันการบันทึกคิวได้ กรุณาตรวจสอบรายการคิวก่อนลองใหม่', 'notice');
+    return;
+  }
 
   if (res.status === 403) {
     closedDays.add(selectedDate);
@@ -643,9 +649,7 @@ bookingForm.onsubmit = async event => {
     return;
   }
 
-  showToast(
-    'จองคิวสำเร็จแล้ว'
-  );
+  showBookingSaved(payload);
 
   bookingForm.reset();
 
@@ -740,18 +744,31 @@ const toastEl =
 
 let toastTimer = null;
 
-function showToast(message) {
-  toastEl.textContent = message;
-
-  toastEl.classList.add('show');
-  toastEl.classList.remove('hidden');
-
+function hideToast() {
   clearTimeout(toastTimer);
-
-  toastTimer = setTimeout(() => {
-    toastEl.classList.remove('show');
-  }, 2200);
+  toastEl.classList.remove('show');
+  toastEl.classList.add('hidden');
+  toastEl.textContent = '';
+  delete toastEl.dataset.kind;
 }
+
+function showToast(message, kind = 'notice') {
+  clearTimeout(toastTimer);
+  toastEl.dataset.kind = kind;
+  toastEl.classList.remove('hidden');
+  toastEl.textContent = message;
+  toastEl.classList.add('show');
+  toastTimer = setTimeout(hideToast, kind === 'success' ? 3500 : 4000);
+}
+
+function showBookingSaved(payload, special = false) {
+  const title = special ? 'บันทึกคิวพิเศษสำเร็จแล้ว' : 'จองคิวสำเร็จแล้ว';
+  const name = String(payload.name || '').trim();
+  const time = String(payload.time || '').slice(0,5);
+  showToast([title, [name, time].filter(Boolean).join(' · ')].filter(Boolean).join('\n'), 'success');
+}
+
+document.addEventListener('adore:login-required', hideToast);
 
 /* =========================
    CONFIRM

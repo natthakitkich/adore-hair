@@ -588,7 +588,7 @@
   async function saveDirectSpecial(payload) {
     await post('/owner/special-bookings/direct', payload);
     closeModal('shSpecialOverlay', true);
-    showToast('บันทึกคิวพิเศษแล้ว');
+    showBookingSaved(payload, true);
 
     await Promise.all([
       loadBookings(),
