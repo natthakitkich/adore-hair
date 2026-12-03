@@ -70,7 +70,12 @@ test('availability combines date-scoped bookings and minimal historical pending 
   assert.match(endpoint, /from\('bookings'\)/);
   assert.match(endpoint, /from\('online_requests'\)/);
   assert.match(endpoint, /select\('id,date,time,stylist,duration_minutes'\)/);
-  assert.equal((endpoint.match(/\.eq\('date', date\)/g) || []).length, 2);
+  const v3=endpoint.slice(endpoint.indexOf('if (SCHEMA_V3)'),endpoint.indexOf('const [bookings, pending]'));
+  const legacy=endpoint.slice(endpoint.indexOf('const [bookings, pending]'));
+  assert.equal((v3.match(/\.eq\('date', date\)/g) || []).length, 1);
+  assert.doesNotMatch(v3,/online_requests/);
+  assert.match(v3,/pending:\[\]/);
+  assert.equal((legacy.match(/\.eq\('date', date\)/g) || []).length, 2);
   assert.match(endpoint, /res\.json\(\{ bookings: bookings \|\| \[\], pending: pending \|\| \[\] \}\)/);
   assert.match(owner, /\[\.\.\.bookings, \.\.\.pending\]/);
   assert.match(owner, /\[\.\.\.data\.bookings, \.\.\.data\.pending\]/);
@@ -99,4 +104,15 @@ test('atomic special booking is opt-in and does not retry failed mutations', () 
   const atomic=route.slice(route.indexOf('if (ATOMIC_SPECIAL)'),route.indexOf('const start ='));
   assert.match(atomic,/throw problem/);
   assert.doesNotMatch(atomic,/\.insert\(|catch\s*\(/);
+});
+
+test('v3 cutover is opt-in with no mutation fallback and compact calendar counts',()=>{
+  assert.match(server,/process\.env\.OWNER_SCHEMA_V3 === 'true'/);
+  assert.match(server,/if \(SCHEMA_V3\) return db\(supabase\.rpc\('adore_owner_command_v3'/);
+  assert.match(server,/if \(SCHEMA_V3\) return res\.json\(await db\(supabase\.rpc\('adore_calendar_counts_v3'/);
+  const route=server.slice(server.indexOf("app.post('/owner/special-bookings/direct'"),server.indexOf('app.use(express.static'));
+  const v3=route.slice(route.indexOf('if (SCHEMA_V3)'),route.indexOf('if (ATOMIC_SPECIAL)'));
+  assert.match(v3,/adore_direct_special_v3/);
+  assert.match(v3,/throw problem/);
+  assert.doesNotMatch(v3,/catch\s*\(|\.insert\(|adore_direct_special_v1/);
 });

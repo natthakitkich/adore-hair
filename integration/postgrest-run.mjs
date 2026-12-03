@@ -31,7 +31,7 @@ async function freePort(){
 }
 async function start(options={}){
   const port=await freePort(),url='http://127.0.0.1:'+port;
-  const child=spawn(process.execPath,['server.js'],{env:{PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:dbURL,SUPABASE_SERVICE_ROLE_KEY:service,OWNER_PASSWORD:'fixture-only-password-47',OWNER_PIN:pin,SESSION_SECRET:'fixture-only-session-secret-0123456789-abcdef',ATOMIC_SPECIAL_BOOKING:'true',...(options.managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(options.verify?{OWNER_DEVICE_VERIFY:'true'}:{}),...(options.audit?{OWNER_BOOKING_AUDIT:'true'}:{})},stdio:['ignore','pipe','pipe']});
+  const child=spawn(process.execPath,['server.js'],{env:{PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:dbURL,SUPABASE_SERVICE_ROLE_KEY:service,OWNER_PASSWORD:'fixture-only-password-47',OWNER_PIN:pin,SESSION_SECRET:'fixture-only-session-secret-0123456789-abcdef',ATOMIC_SPECIAL_BOOKING:'true',...(options.managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(options.verify?{OWNER_DEVICE_VERIFY:'true'}:{}),...(options.audit?{OWNER_BOOKING_AUDIT:'true'}:{}),...(options.v3?{OWNER_SCHEMA_V3:'true'}:{})},stdio:['ignore','pipe','pipe']});
   let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
   const stop=async()=>{if(child.exitCode===null&&child.signalCode===null){child.kill();await once(child,'exit');}};
   for(let i=0;i<100;i++){
@@ -56,6 +56,9 @@ try{
     assert.ok(sessions.error,role+' unexpectedly allowed session RPC');
     const b=await client.rpc('adore_direct_special_v1',{p:{}});
     assert.ok(b.error,role+' unexpectedly allowed booking RPC');
+    for(const [name,args] of [['adore_calendar_counts_v3',{}],['adore_owner_command_v3',{p_action:'hours_list',p:{date:'2031-01-01'}}],['adore_direct_special_v3',{p:{}}],['adore_emergency_snapshot_v3',{backup_token:'a'.repeat(64)}]]){
+      assert.ok((await client.rpc(name,args)).error,role+' unexpectedly allowed '+name);
+    }
     const q=await client.from('bookings').select('id');
     assert.ok(q.error||q.data.length===0,role+' unexpectedly read booking records');
   }
@@ -84,6 +87,25 @@ try{
   assert.equal((await call(app,'/owner/audit?before=9223372036854775808',undefined,cookie)).status,400);
   assert.equal((await call(app,'/owner/audit?before=1&before=2',undefined,cookie)).status,400);
   console.log('PASS authenticated audit API, private fields absent, atomic booking logged and cursor validation');
+  // V3 runs through real PostgREST; retired pending slot is intentionally ignored.
+  await app.stop();app=await start({audit:true,v3:true});
+  const auth3=await call(app,'/owner/login',{password:pin});assert.equal(auth3.status,200);
+  const c3=auth3.cookie.split(';')[0];
+  const a3=await call(app,'/owner/availability?date=2030-01-01',undefined,c3);
+  assert.equal(a3.status,200);assert.deepEqual(a3.body.pending,[]);
+  assert.deepEqual((await call(app,'/owner/requests',undefined,c3)).body,[]);
+  const v3p={...p,date:'2030-01-01',time:'17:00:00',name:'Synthetic v3'};
+  const regular=await call(app,'/bookings',v3p,c3);assert.equal(regular.status,200);
+  assert.ok(regular.body.id);assert.ok(!Object.hasOwn(regular.body,'online_request_id'));
+  const counts=await call(app,'/calendar-days',undefined,c3);assert.equal(counts.status,200);assert.equal(counts.body[v3p.date],1);
+  const conflict3=await call(app,'/owner/special-bookings/direct',{...v3p,time:'17:30:00'},c3);assert.equal(conflict3.status,409);
+  const direct3=await call(app,'/owner/special-bookings/direct',{...v3p,time:'09:30:00'},c3);assert.equal(direct3.status,201);
+  const backup3=await db('service_role').rpc('adore_emergency_snapshot_v3',{backup_token:'a'.repeat(64),known_hash:null});
+  assert.equal(backup3.error,null);assert.deepEqual(Object.keys(backup3.data.tables).sort(),['adore_special_hours','bookings','closed_days']);
+  assert.ok(backup3.data.tables.bookings.every(x=>!Object.hasOwn(x,'online_request_id')));
+  const same=await db('service_role').rpc('adore_emergency_snapshot_v3',{backup_token:'a'.repeat(64),known_hash:backup3.data.hash});
+  assert.equal(same.error,null);assert.equal(same.data.unchanged,true);assert.ok(!Object.hasOwn(same.data,'tables'));
+  console.log('PASS real gateway v3 owner booking, atomic collision, calendar aggregation, three-table backup and hash');
   // Managed mode rejects legacy cookies, reuses durable PIN accounting and persists sessions.
   await app.stop();app=await start({managed:true,verify:true,audit:true});
   assert.equal((await call(app,'/owner/session',undefined,cookie)).status,401);

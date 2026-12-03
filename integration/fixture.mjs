@@ -11,10 +11,10 @@ const overlap = (a,b) => a.date === b.date && a.stylist === b.stylist &&
   minute(a.time) < minute(b.time) + Number(b.duration_minutes || 60) &&
   minute(b.time) < minute(a.time) + Number(a.duration_minutes || 60);
 
-export async function startFixture() {
+export async function startFixture(v3=false) {
   const date = today();
   const bookings = [{id:1,date,time:'15:00:00',stylist:'Bank',name:'Fixture Existing',phone:'',gender:'male',service:'ตัดผมชาย',note:'',duration_minutes:60,is_special:false}];
-  const pending = [{id:'fixture-pending',date,time:'17:00:00',stylist:'Bank',status:'pending',duration_minutes:60,customer_name:'Fixture Pending',phone:''}];
+  const pending = v3 ? [] : [{id:'fixture-pending',date,time:'17:00:00',stylist:'Bank',status:'pending',duration_minutes:60,customer_name:'Fixture Pending',phone:''}];
   const closed = [];
   const rules = [];
   const requests = [];
@@ -56,7 +56,12 @@ export async function startFixture() {
         if(body.p_matches===true)return send({status:200});
         pinFailures++;return send({status:401});
       }
-      if (name === 'rpc/adore_direct_special_v1') {
+      if(v3 && ['online_requests','booking_legacy','public_closed_days','rpc/adore_command','rpc/adore_owner_command','rpc/adore_direct_special_v1'].includes(name))
+        return send({message:'Retired table or RPC accessed in v3 mode'},500);
+      if(name==='rpc/adore_calendar_counts_v3'){
+        const counts={};for(const row of bookings)counts[row.date]=(counts[row.date]||0)+1;return send(counts);
+      }
+      if (name === 'rpc/adore_direct_special_v1' || name === 'rpc/adore_direct_special_v3') {
         const p=body.p;
         if(minute(p.time)+p.duration_minutes>1440)return send({status:400,error:'Invalid time'});
         if(closed.some(r=>r.date===p.date))return send({status:403,error:'Shop closed'});
@@ -66,7 +71,7 @@ export async function startFixture() {
         const row={...p,id:nextId++,is_special:true};bookings.push(row);
         return send({status:201,booking:row});
       }
-      if (name === 'rpc/adore_owner_command' || name === 'rpc/adore_command') {
+      if (name === 'rpc/adore_owner_command' || name === 'rpc/adore_command' || name === 'rpc/adore_owner_command_v3') {
         const {p_action:action,p} = body;
         if (action === 'hours_list') return send({shop_closed:closed.some(r=>r.date===p.date),rules:rules.filter(r=>r.date===p.date)});
         if (action === 'close') { if(!closed.some(r=>r.date===p.date)) closed.push({date:p.date}); return send({success:true}); }

@@ -15,12 +15,12 @@ async function freePort(){
   const s=createServer();s.listen(0,'127.0.0.1');await once(s,'listening');
   const port=s.address().port;await new Promise(r=>s.close(r));return port;
 }
-async function startApp(cwd,pin=false,atomic=false,trusted='',managed=false,verify=false,audit=false){
-  const fixture=await startFixture();
+async function startApp(cwd,pin=false,atomic=false,trusted='',managed=false,verify=false,audit=false,v3=false){
+  const fixture=await startFixture(v3);
   const port=await freePort();
   const url='http://127.0.0.1:'+port;
   // Deliberately do not inherit any production credentials.
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{}),...(trusted?{TRUSTED_PROXY_CIDRS:trusted}:{}),...(managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(verify?{OWNER_DEVICE_VERIFY:'true'}:{}),...(audit?{OWNER_BOOKING_AUDIT:'true'}:{})};
+  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{}),...(trusted?{TRUSTED_PROXY_CIDRS:trusted}:{}),...(managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(verify?{OWNER_DEVICE_VERIFY:'true'}:{}),...(audit?{OWNER_BOOKING_AUDIT:'true'}:{}),...(v3?{OWNER_SCHEMA_V3:'true'}:{})};
   const child=spawn(process.execPath,['server.js'],{cwd,env,stdio:['ignore','pipe','pipe']});
   let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
   const stop=async()=>{if(child.exitCode===null){child.kill();await once(child,'exit');}await fixture.close();};
@@ -47,10 +47,10 @@ function waitFor(page,selector,condition){
     return el.textContent.includes(condition);
   },{selector,condition});
 }
-async function settled(page){
+async function settled(page,v3=false){
   await waitFor(page,'#time','enabled');
   await waitFor(page,'#list','Fixture Existing');
-  await page.waitForFunction(()=>[...document.querySelectorAll('#time option')].some(x=>x.value==='17:00:00'&&x.disabled));
+  await page.waitForFunction(v3=>[...document.querySelectorAll('#time option')].some(x=>x.value==='17:00:00'&&x.disabled===!v3),v3);
   await page.evaluate(()=>document.fonts.ready);
 }
 const selectors=['#calendarDays','.calendarStats','.summary','#bookingForm','#time','#serviceChoice','#ownerChatName','#bookingSubmitBtn','#list','#shDisclosure'];
@@ -60,7 +60,7 @@ async function layout(page){
     return [s,{x:Math.round(r.x),y:Math.round(r.y+scrollY),width:Math.round(r.width),height:Math.round(r.height),font:c.fontFamily,fontSize:c.fontSize,color:c.color,background:c.backgroundColor,borderRadius:c.borderRadius,display:c.display}];
   })),selectors);
 }
-async function openPage(browser,app,size){
+async function openPage(browser,app,size,v3=false){
   const context=await browser.newContext({viewport:size,timezoneId:'Asia/Bangkok',locale:'th-TH',reducedMotion:'reduce'});
   // All page requests must target the local test server. No external fonts or services.
   await context.route('**/*',route=>new URL(route.request().url()).origin===app.url?route.continue():route.abort());
@@ -70,7 +70,7 @@ async function openPage(browser,app,size){
   await page.locator('#pin').fill(PASSWORD);
   await page.locator('#loginBtn').click();
   await waitFor(page,'#loginOverlay','hidden');
-  await settled(page);
+  await settled(page,v3);
   assert.deepEqual(errors,[],'browser errors on initialization');
   return {context,page,errors};
 }
@@ -241,5 +241,19 @@ try{
       assert.deepEqual(pb.errors,[],'candidate browser runtime errors');
       console.log('PASS browser booking/edit/special/closure/delete/logout and layout '+size.width);
     }finally{await pa?.context.close();await pb?.context.close();await a.stop();await b.stop();}
+  }
+  for(const size of [{width:1280,height:900},{width:390,height:844}]){
+    const app=await startApp(candidate,false,true,'',true,false,true,true);
+    let page;
+    try{
+      page=await openPage(browser,app,size,true);
+      await exercise(page.page,app.fixture);
+      assert.deepEqual(page.errors,[]);
+      assert.ok(app.fixture.requests.some(r=>r.path.endsWith('/rpc/adore_owner_command_v3')));
+      assert.ok(app.fixture.requests.some(r=>r.path.endsWith('/rpc/adore_direct_special_v3')));
+      assert.ok(app.fixture.requests.some(r=>r.path.endsWith('/rpc/adore_calendar_counts_v3')));
+      assert.ok(!app.fixture.requests.some(r=>/\/(online_requests|booking_legacy|public_closed_days|adore_owner_command|adore_command|adore_direct_special_v1)$/.test(r.path)));
+      console.log('PASS v3 managed browser full CRUD, special, closure, logout with retired dependencies rejected '+size.width);
+    }finally{await page?.context.close();await app.stop();}
   }
 }finally{await browser.close();}
