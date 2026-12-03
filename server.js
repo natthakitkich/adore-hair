@@ -28,6 +28,7 @@ const PIN_MODE = OWNER_PIN !== '';
 const ATOMIC_SPECIAL = process.env.ATOMIC_SPECIAL_BOOKING === 'true';
 const SESSION_SECRET = process.env.SESSION_SECRET || '';
 const MANAGED_SESSIONS = process.env.MANAGED_OWNER_SESSIONS === 'true';
+const BOOKING_AUDIT = process.env.OWNER_BOOKING_AUDIT === 'true';
 const DEVICE_VERIFY = MANAGED_SESSIONS && PIN_MODE && process.env.OWNER_DEVICE_VERIFY === 'true';
 const MANAGED_SECONDS = 30 * 24 * 60 * 60;
 
@@ -450,6 +451,25 @@ app.post('/owner/logout', route(async (req, res) => {
   res.json({ success: true });
 }));
 
+// Audit records are metadata only. Cursor is an opaque decimal string, not a JS number.
+app.get('/owner/audit', owner, route(async (req, res) => {
+  if (!BOOKING_AUDIT) throw problem('ระบบประวัติคิวยังไม่เปิดใช้งาน', 404);
+  const before = req.query.before;
+  if (before !== undefined && (typeof before !== 'string' || !/^[1-9][0-9]{0,18}$/.test(before) || BigInt(before) > 9223372036854775807n))
+    throw problem('ตัวระบุหน้าประวัติไม่ถูกต้อง');
+  const result = await db(supabase.rpc('adore_booking_audit_list_v1', {p_before_id:before ?? null,p_limit:50}));
+  if (!result || !Array.isArray(result.events) || result.events.length > 50 ||
+      (result.next_cursor !== null && (typeof result.next_cursor !== 'string' || !/^[1-9][0-9]{0,18}$/.test(result.next_cursor))))
+    throw problem('ระบบประวัติคิวไม่พร้อมใช้งาน',503);
+  // Explicit projection: never send extra fields returned by an altered backend.
+  const events = result.events.map(e => ({
+    id:String(e.id),booking_id:String(e.booking_id),event_at:e.event_at,action:e.action,
+    booking_date:e.booking_date,booking_time:e.booking_time,stylist:e.stylist,
+    changed_fields:Array.isArray(e.changed_fields) ? e.changed_fields : []
+  }));
+  res.json({events,next_cursor:result.next_cursor});
+}));
+
 app.get('/owner/devices', owner, route(async (req, res) => {
   if (!MANAGED_SESSIONS) throw problem('ระบบจัดการอุปกรณ์ยังไม่เปิดใช้งาน', 404);
   res.json(await managed.list(req.managedSession.key));
@@ -483,12 +503,12 @@ async function sendOwnerPage(res) {
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/special-hours.css">' + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + '</head>'
+    '<link rel="stylesheet" href="/special-hours.css">' + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '</head>'
   );
 
   html = html.replace(
     /<\/body\s*>/i,
-    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script></body>'
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script>' + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + '</body>'
   );
 
   res.setHeader('Cache-Control', 'no-store');

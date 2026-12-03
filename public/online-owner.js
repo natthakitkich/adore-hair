@@ -157,6 +157,7 @@
   function requireLogin() {
     loggedIn = false;
     loginOverlay.classList.remove('hidden');
+    document.dispatchEvent(new Event('adore:login-required'));
   }
 
   async function call(url, options = {}) {
@@ -332,6 +333,7 @@
     close.onclick = () => dialog.close();
     dialog.append(heading,list,all,close);
     document.body.append(dialog);
+    document.addEventListener('adore:login-required', () => { if (dialog.open) dialog.close(); list.replaceChildren(); });
     async function loadDevices() {
       const data = await call('/owner/devices');
       list.replaceChildren();

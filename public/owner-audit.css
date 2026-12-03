@@ -1,0 +1,10 @@
+/* Loaded only when OWNER_BOOKING_AUDIT=true; existing styles unchanged. */
+#ownerAuditBtn{white-space:nowrap;padding:8px}
+#ownerAuditDialog{width:min(92vw,540px);max-height:85dvh;overflow:auto;color:var(--sg-text,var(--text));background:var(--sg-modal,var(--bg));border:1px solid var(--sg-line,var(--stroke));border-radius:24px;padding:20px;box-shadow:var(--sg-shadow,var(--shadow));font:inherit}
+#ownerAuditDialog::backdrop{background:rgba(0,0,0,.48)}
+#ownerAuditDialog h2{font-size:1.15rem;margin:0 0 8px}
+#ownerAuditDialog .audit-description,#ownerAuditDialog .audit-status{font-size:.85rem;color:var(--muted);margin:6px 0}
+#ownerAuditDialog .audit-entry{padding:10px 0;border-bottom:1px solid var(--sg-line,var(--stroke))}
+#ownerAuditDialog .audit-entry p{font-size:.85rem;margin:4px 0;overflow-wrap:anywhere}
+#ownerAuditDialog .audit-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+@media(max-width:520px){.topbar:has(#ownerAuditBtn){gap:6px;flex-wrap:wrap}.topbar:has(#ownerAuditBtn) .brand{flex:1 1 100%}}
