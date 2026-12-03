@@ -753,7 +753,9 @@
     openConfirm({
       title: 'ลบคิว',
       message:
-        'ยืนยันลบคิวนี้ใช่หรือไม่ หากเป็นคิวออนไลน์เดิม รายการจะถูกยกเลิก',
+        document.documentElement.dataset.sindyDeposits==='true' && editingBooking.stylist==='Sindy' && editingBooking.deposit
+          ? 'การลบคิวนี้จะลบข้อมูลมัดจำและสลิปที่แนบไว้ด้วย (หากมี) ไม่ใช่การคืนเงิน กรุณาตรวจสอบและเก็บหลักฐานที่จำเป็นก่อนยืนยัน'
+          : 'ยืนยันลบคิวนี้ใช่หรือไม่ หากเป็นคิวออนไลน์เดิม รายการจะถูกยกเลิก',
       onConfirm: async () => {
         try {
           await call(`/bookings/${encodeURIComponent(id)}`, {
