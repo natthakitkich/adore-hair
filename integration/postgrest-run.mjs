@@ -99,7 +99,7 @@ try{
   assert.ok(regular.body.id);assert.ok(!Object.hasOwn(regular.body,'online_request_id'));
   const counts=await call(app,'/calendar-days',undefined,c3);assert.equal(counts.status,200);assert.equal(counts.body[v3p.date],a3.body.bookings.length+1);
   const conflict3=await call(app,'/owner/special-bookings/direct',{...v3p,time:'17:30:00'},c3);assert.equal(conflict3.status,409);
-  const direct3=await call(app,'/owner/special-bookings/direct',{...v3p,time:'09:30:00'},c3);assert.equal(direct3.status,201);
+  const direct3=await call(app,'/owner/special-bookings/direct',{...v3p,date:'2031-09-17',time:'09:30:00'},c3);assert.equal(direct3.status,201);
   const backup3=await db('service_role').rpc('adore_emergency_snapshot_v3',{backup_token:'a'.repeat(64),known_hash:null});
   assert.equal(backup3.error,null);assert.deepEqual(Object.keys(backup3.data.tables).sort(),['adore_special_hours','bookings','closed_days']);
   assert.ok(backup3.data.tables.bookings.every(x=>!Object.hasOwn(x,'online_request_id')));

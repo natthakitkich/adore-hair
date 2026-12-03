@@ -607,7 +607,7 @@
       );
 
       editOverlay.classList.add('hidden');
-      showToast('บันทึกเรียบร้อยแล้ว');
+      showToast('บันทึกการแก้ไขคิวสำเร็จแล้ว', 'success');
 
       await Promise.all([
         loadBookings(),

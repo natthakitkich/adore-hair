@@ -82,8 +82,26 @@ async function exercise(page,fixture){
   await page.locator('#ownerChatName').fill('Fixture Chat');
   await page.locator('label[for="ownerDeposit-yes"]').click();
   await page.locator('#note').fill('Fixture note');
+  // Reject one synthetic submission and verify it never produces a success toast.
+  await page.route('**/bookings',async route=>{
+    if(route.request().method()==='POST')await route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:'Fixture conflict'})});
+    else await route.continue();
+  });
   await page.locator('#bookingSubmitBtn').click();
+  await page.locator('#toast.show').waitFor();
+  assert.equal(await page.locator('#toast').getAttribute('data-kind'),'notice');
+  assert.match(await page.locator('#toast').textContent(),/Fixture conflict/);
+  assert.ok(!fixture.bookings.some(r=>r.name==='Fixture New'));
+  await page.unroute('**/bookings');
+  await page.locator('#bookingSubmitBtn').click();
+  await page.locator('#toast[data-kind="success"].show').waitFor();
+  assert.match(await page.locator('#toast').textContent(),/จองคิวสำเร็จแล้ว[\s\S]*Fixture New/);
+  const toastBounds=await page.locator('#toast').boundingBox();
+  assert.ok(toastBounds && toastBounds.y>=0 && toastBounds.y+toastBounds.height<=page.viewportSize().height);
+  assert.equal(await page.locator('#toast').evaluate(el=>getComputedStyle(el).opacity),'1');
   await waitFor(page,'#list','Fixture New');
+  await page.locator('#toast').waitFor({state:'hidden',timeout:6000});
+  console.log('PASS visible success toast, failed booking notice, automatic dismissal '+page.viewportSize().width);
   const row=fixture.bookings.find(r=>r.name==='Fixture New');
   assert.ok(row);assert.equal(row.duration_minutes,60);assert.match(row.note,/ADORE_BOOKING_EXTRA_V1/);assert.match(row.note,/Fixture Chat/);assert.match(row.note,/"deposit":"yes"/);
   const card=page.locator('.booking-card').filter({hasText:'Fixture New'});
@@ -104,6 +122,9 @@ async function exercise(page,fixture){
   await page.locator('#shSpecialGender').selectOption('female');
   await page.locator('#shSpecialService').selectOption('ตัดผมหญิง');
   await page.locator('#shSpecialSave').click();
+  await page.locator('#toast[data-kind="success"].show').waitFor();
+  await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('บันทึกคิวพิเศษสำเร็จแล้ว'));
+  assert.match(await page.locator('#toast').textContent(),/Fixture Special/);
   await waitFor(page,'#list','Fixture Special');
   assert.ok(fixture.bookings.some(r=>r.name==='Fixture Special'&&r.is_special));
   await page.locator('#manageClosedDaysBtn').click();
