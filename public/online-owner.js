@@ -336,6 +336,7 @@
     document.addEventListener('adore:login-required', () => { if (dialog.open) dialog.close(); list.replaceChildren(); });
     async function loadDevices() {
       const data = await call('/owner/devices');
+      if (!loggedIn) return;
       list.replaceChildren();
       for (const device of data.devices) {
         const row = document.createElement('div'); row.className = 'owner-device-row';
@@ -355,7 +356,7 @@
       }
     }
     button.onclick = async () => {
-      try { await loadDevices(); if (!dialog.open) dialog.showModal(); }
+      try { await loadDevices(); if (loggedIn && !dialog.open) dialog.showModal(); }
       catch (e) { showToast(e.message); }
     };
     all.onclick = async () => {

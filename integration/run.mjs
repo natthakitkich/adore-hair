@@ -15,12 +15,12 @@ async function freePort(){
   const s=createServer();s.listen(0,'127.0.0.1');await once(s,'listening');
   const port=s.address().port;await new Promise(r=>s.close(r));return port;
 }
-async function startApp(cwd,pin=false,atomic=false,trusted='',managed=false,verify=false){
+async function startApp(cwd,pin=false,atomic=false,trusted='',managed=false,verify=false,audit=false){
   const fixture=await startFixture();
   const port=await freePort();
   const url='http://127.0.0.1:'+port;
   // Deliberately do not inherit any production credentials.
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{}),...(trusted?{TRUSTED_PROXY_CIDRS:trusted}:{}),...(managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(verify?{OWNER_DEVICE_VERIFY:'true'}:{})};
+  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{}),...(trusted?{TRUSTED_PROXY_CIDRS:trusted}:{}),...(managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(verify?{OWNER_DEVICE_VERIFY:'true'}:{}),...(audit?{OWNER_BOOKING_AUDIT:'true'}:{})};
   const child=spawn(process.execPath,['server.js'],{cwd,env,stdio:['ignore','pipe','pipe']});
   let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
   const stop=async()=>{if(child.exitCode===null){child.kill();await once(child,'exit');}await fixture.close();};
@@ -189,7 +189,7 @@ await pinAndAPI(candidate,false);
 await pinAndAPI(candidate,true);
 const browser=await chromium.launch({headless:true});
 try{
-  const managedApp=await startApp(candidate,true,true,'',true,true);
+  const managedApp=await startApp(candidate,true,true,'',true,true,true);
   try{
     for(const size of [{width:1280,height:900},{width:390,height:844}]){
       const context=await browser.newContext({viewport:size,timezoneId:'Asia/Bangkok',locale:'th-TH',reducedMotion:'reduce'});
@@ -205,6 +205,14 @@ try{
         await page.getByLabel('รหัสผ่านยืนยันอุปกรณ์').fill(PASSWORD);
         await page.locator('#loginBtn').click();
         await waitFor(page,'#loginOverlay','hidden');await settled(page);
+        await page.getByRole('button',{name:'ประวัติคิว',exact:true}).click();
+        await page.locator('#ownerAuditDialog[open]').waitFor();
+        await page.waitForFunction(()=>document.querySelectorAll('#ownerAuditList article').length===50);
+        assert.match(await page.locator('#ownerAuditList').textContent(),/แก้ไขคิว/);
+        await page.getByRole('button',{name:'เก่ากว่า',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelectorAll('#ownerAuditList article').length===1);
+        await page.locator('#ownerAuditDialog').getByRole('button',{name:'ปิด',exact:true}).click();
+        console.log('PASS owner audit UI paging '+size.width);
         await page.getByRole('button',{name:'อุปกรณ์',exact:true}).click();
         await page.locator('#ownerDevicesDialog[open]').waitFor();
         assert.match(await page.locator('#ownerDevicesDialog').textContent(),/อุปกรณ์นี้/);

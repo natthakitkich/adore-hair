@@ -58,4 +58,39 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM public.bookings WHERE id=bid) THEN RAISE EXCEPTION 'Prune modified booking'; END IF;
 END;
 $$;
+-- Simulate the actual SECURITY DEFINER writer shape, without publishing production SQL.
+CREATE FUNCTION public.fixture_audit_definer_v1()
+RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE bid bigint;
+BEGIN
+  INSERT INTO public.bookings(date,time,stylist,name,phone,gender,service) VALUES('2030-02-04','08:00','Bank','Definer fixture','','male','fixture') RETURNING id INTO bid;
+  UPDATE public.bookings SET time='09:00' WHERE id=bid;
+  DELETE FROM public.bookings WHERE id=bid;
+  RETURN bid;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.fixture_audit_definer_v1() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.fixture_audit_definer_v1() TO service_role;
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE bid bigint:=public.fixture_audit_definer_v1();
+BEGIN
+  IF (SELECT count(*) FROM adore_owner_security.booking_audit WHERE booking_id=bid)<>3 THEN RAISE EXCEPTION 'Definer caller audit incomplete'; END IF;
+END;
+$$;
+RESET ROLE;
+-- Fail closed: if audit insert permission is lost, the booking must not commit.
+REVOKE INSERT ON adore_owner_security.booking_audit FROM service_role;
+SET LOCAL ROLE service_role;
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO public.bookings(date,time,stylist,name,phone,gender,service) VALUES('2030-02-05','08:00','Bank','Permission failure fixture','','male','fixture');
+    RAISE EXCEPTION 'Unaudited insert accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF EXISTS(SELECT 1 FROM public.bookings WHERE date='2030-02-05') THEN RAISE EXCEPTION 'Booking committed without audit'; END IF;
+END;
+$$;
+RESET ROLE;
 ROLLBACK;
