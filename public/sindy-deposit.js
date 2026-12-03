@@ -10,7 +10,21 @@ function panel(prefix,anchor,staff,kind){
   const choices=el('div');choices.className='deposit-choices';choices.setAttribute('role','group');choices.setAttribute('aria-label','ได้รับมัดจำแล้วหรือไม่');
   const buttons={};for(const [value,text] of [['none','ไม่'],['paid','ใช่']]){const b=el('button',text);b.type='button';b.className='deposit-choice';b.id=prefix+(value==='paid'?'Yes':'No');b.onclick=()=>{status.value=value;status.dispatchEvent(new Event('change'));};buttons[value]=b;choices.append(b);}
   const legacy=el('small');legacy.className='deposit-legacy';
-  const amount=el('input');amount.id=prefix+'Amount';amount.type='text';amount.inputMode='decimal';amount.placeholder='0.00';amount.maxLength=12;
+  const amount=el('input');amount.id=prefix+'Amount';amount.type='text';amount.inputMode='numeric';amount.placeholder='0';amount.maxLength=12;amount.autocomplete='off';
+  // Reject invalid edits rather than stripping characters (e.g. 500.25 must
+  // never silently become 50025). Keep an untouched historic fractional amount.
+  let lastAmount='',historicAmount='';
+  const digits=value=>/^\d{0,7}$/.test(value);
+  amount.addEventListener('beforeinput',e=>{
+    if(!e.isComposing&&e.inputType?.startsWith('insert')&&typeof e.data==='string'&&!/^\d+$/.test(e.data))e.preventDefault();
+  });
+  amount.addEventListener('input',e=>{
+    if(e.isComposing)return;
+    if(digits(amount.value)){historicAmount='';lastAmount=amount.value;return;}
+    if(historicAmount&&amount.value===historicAmount){lastAmount=amount.value;return;}
+    amount.value=lastAmount;
+  });
+  amount.addEventListener('compositionend',()=>amount.dispatchEvent(new Event('input',{bubbles:true})));
   const file=el('input');file.type='file';file.accept='image/*';file.id=prefix+'Slip';
   const amountRow=el('div');const label=el('label','ยอดมัดจำ (บาท)');label.htmlFor=amount.id;amountRow.append(label,amount);
   const slipRow=el('div');const fileLabel=el('label','แนบสลิป (ไม่บังคับ)');fileLabel.htmlFor=file.id;
@@ -40,6 +54,7 @@ function panel(prefix,anchor,staff,kind){
     status.replaceChildren(...[['unrecorded','เดิม'],['pending','รอมัดจำเดิม'],['paid','ใช่'],['none','ไม่']].map(([v,t])=>new Option(t,v)));
     status.value=d?.status||(kind==='edit'?'unrecorded':'none');
     amount.value=d?.amount_satang?String(d.amount_satang/100):'';
+    historicAmount=amount.value.includes('.')?amount.value:'';lastAmount=amount.value;
     if(booking?.id)view.href='/owner/deposits/'+encodeURIComponent(booking.id)+'/slip';else view.removeAttribute('href');
     lastStaff=staff();render();
   }
@@ -71,7 +86,7 @@ function panel(prefix,anchor,staff,kind){
     let cents=0;
     if(status.value!=='none'){
       const raw=amount.value.trim();
-      if(!/^\d{1,7}(?:\.\d{1,2})?$/.test(raw))throw Error('กรุณาระบุยอดมัดจำเป็นตัวเลข ไม่เกิน 2 ตำแหน่งทศนิยม');
+      if(!/^\d{1,7}$/.test(raw)&&!(historicAmount&&raw===historicAmount))throw Error('กรุณาระบุยอดมัดจำเป็นจำนวนเต็มบาท (ตัวเลขเท่านั้น)');
       const [whole,fraction='']=raw.split('.');cents=Number(whole)*100+Number(fraction.padEnd(2,'0'));
       if(cents<=0||cents>100000000)throw Error('กรุณาระบุยอดมัดจำที่ถูกต้อง');
     }
