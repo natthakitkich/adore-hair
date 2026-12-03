@@ -85,7 +85,7 @@ main.box.classList.add('full');
 const edit=panel('editDeposit',document.getElementById('editNote').previousElementSibling,()=>editingBooking?.stylist,'edit');
 const special=panel('specialDeposit',document.getElementById('shSpecialNote').previousElementSibling,()=>document.getElementById('shSpecialStylist').value,'create');
 const mainForm=document.getElementById('bookingForm'),specialForm=document.getElementById('shSpecialForm');
-document.querySelectorAll('.tab[data-tab]').forEach(t=>t.addEventListener('click',()=>main.sync()));
+document.addEventListener('adore:stylist-changed',()=>main.sync());
 document.addEventListener('adore:staff-settings',()=>main.sync());
 mainForm.addEventListener('reset',()=>setTimeout(()=>main.reset(),0));
 specialForm.addEventListener('reset',()=>setTimeout(()=>special.reset(),0));
