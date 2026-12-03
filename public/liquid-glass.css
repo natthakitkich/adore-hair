@@ -1059,3 +1059,10 @@ body:has(#bookingForm) .closed-day-banner-icon {
   body:has(#bookingForm) .topbar:has(#ownerSettingsBtn:not([hidden])) .brand { flex:1 1 auto; min-width:0; }
   body:has(#bookingForm) .topbar:has(#ownerSettingsBtn:not([hidden])) .subtitle { overflow-wrap:anywhere; }
 }
+
+/* Staff options: keep the original field position, without a redundant dropdown. */
+.staff-service-display { padding:12px 14px; border:1px solid var(--sg-line,var(--stroke)); border-radius:12px; background:var(--sg-field,var(--panel)); font:inherit; }
+.staff-service-display[hidden],.tab[hidden],.summary .box[hidden] { display:none !important; }
+.summary.assist-inactive { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.staff-settings-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; }
+.staff-settings-row input[type=checkbox] { width:20px; height:20px; margin:0; flex:none; accent-color:#418762; }

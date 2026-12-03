@@ -467,7 +467,32 @@
   /* =========================
      DIRECT SPECIAL BOOKING
   ========================= */
+  const staffOptions=window.adoreStaffOptions;
+  function refreshSpecialStaff(){
+    if(!staffOptions?.enabled)return;
+    const sel=$('shSpecialStylist');
+    const existing=sel.querySelector('option[value="Assist"]');
+    if(staffOptions.assistActive()&&!existing)sel.add(new Option('Assist','Assist'));
+    else if(!staffOptions.assistActive()&&existing){const was=sel.value==='Assist';existing.remove();if(was){sel.value='Bank';configureSpecialService(true);if(!$('shSpecialOverlay').classList.contains('hidden'))loadSpecialTimes();}}
+  }
+  function configureSpecialService(reset=false){
+    if(!staffOptions?.enabled)return;
+    const staff=$('shSpecialStylist').value,g=$('shSpecialGender').value,sel=$('shSpecialService'),custom=$('shSpecialCustomService');
+    let display=$('shSpecialAutoService');
+    if(!display){display=document.createElement('div');display.id='shSpecialAutoService';display.className='staff-service-display';display.setAttribute('role','status');sel.before(display);}
+    const auto=staff==='Bank',value=reset?'':sel.value;
+    const labels=staff==='Sindy'?staffOptions.sindyServices:staffOptions.oldServices;
+    sel.replaceChildren(new Option('เลือกบริการ',''),...labels.map(v=>new Option(v,v)),new Option('อื่น ๆ (ระบุ)','other'));
+    sel.value=labels.includes(value)||value==='other'?value:'';
+    sel.hidden=auto;sel.style.display=auto?'none':'';sel.required=!auto;
+    display.hidden=!auto;display.textContent=staffOptions.bankService(g)||'เลือกเพศเพื่อระบุบริการอัตโนมัติ';
+    if(reset)custom.value='';
+    const other=!auto&&sel.value==='other';custom.classList.toggle('hidden',!other);custom.required=other;
+  }
+  document.addEventListener('adore:staff-settings',refreshSpecialStaff);
+  refreshSpecialStaff();
   function specialServiceValue() {
+    if(staffOptions?.enabled&&$('shSpecialStylist').value==='Bank')return staffOptions.bankService($('shSpecialGender').value);
     return $('shSpecialService').value === 'other'
       ? $('shSpecialCustomService').value.trim()
       : $('shSpecialService').value;
@@ -589,20 +614,22 @@
     $('shSpecialCustomService').classList.add('hidden');
     $('shSpecialCustomService').required = false;
     $('shSpecialError').textContent = '';
-    $('shSpecialStylist').value = STYLISTS.includes(selectedStylist)
+    refreshSpecialStaff();
+    $('shSpecialStylist').value = (STYLISTS.includes(selectedStylist)||staffOptions?.enabled&&staffOptions.assistActive()&&selectedStylist==='Assist')
       ? selectedStylist
       : 'Bank';
     $('shSpecialDate').value = selectedDate;
 
+    configureSpecialService(true);
     openModal('shSpecialOverlay', 'shSpecialStylist');
     loadSpecialTimes();
   }
 
   $('shOpenSpecial').onclick = openSpecialBooking;
   $('shSpecialClose').onclick = () => closeModal('shSpecialOverlay');
-  $('shSpecialStylist').onchange = loadSpecialTimes;
+  $('shSpecialStylist').onchange = ()=>{configureSpecialService(true);loadSpecialTimes();};
   $('shSpecialDate').onchange = loadSpecialTimes;
-  if(staffPolicy) $('shSpecialGender').onchange=async()=>{const previous=$('shSpecialTime').value;await loadSpecialTimes();if(previous&&$('shSpecialTime').value!==previous){$('shSpecialTime').value='';$('shSpecialError').textContent='กรุณาเลือกเวลาที่รองรับระยะเวลาบริการ';}};
+  if(staffPolicy) $('shSpecialGender').onchange=async()=>{configureSpecialService(false);const previous=$('shSpecialTime').value;await loadSpecialTimes();if(previous&&$('shSpecialTime').value!==previous){$('shSpecialTime').value='';$('shSpecialError').textContent='กรุณาเลือกเวลาที่รองรับระยะเวลาบริการ';}};
 
   async function saveDirectSpecial(payload) {
     await post('/owner/special-bookings/direct', payload);

@@ -19,6 +19,7 @@ export async function startFixture(v3=false) {
   const rules = [];
   const requests = [];
   let nextId = 2;
+  let assistActive=false;
   let pinFailures = 0;
   const sessions = new Map();
   const server = createServer(async (req,res) => {
@@ -71,9 +72,12 @@ export async function startFixture(v3=false) {
         const row={...p,id:nextId++,is_special:true};bookings.push(row);
         return send({status:201,booking:row});
       }
-      if (name === 'rpc/adore_owner_command' || name === 'rpc/adore_command' || name === 'rpc/adore_owner_command_v3' || name === 'rpc/adore_owner_command_v4') {
+      if (name === 'rpc/adore_owner_command' || name === 'rpc/adore_command' || name === 'rpc/adore_owner_command_v3' || name === 'rpc/adore_owner_command_v4' || name === 'rpc/adore_owner_command_v5') {
         const {p_action:action,p} = body;
-        const staffPolicy=name==='rpc/adore_owner_command_v4';
+        const staffOptions=name==='rpc/adore_owner_command_v5';
+        const staffPolicy=staffOptions||name==='rpc/adore_owner_command_v4';
+        if(staffOptions&&action==='staff_settings_get')return send({assist_active:assistActive});
+        if(staffOptions&&action==='staff_settings_set'){assistActive=p.assist_active;return send({assist_active:assistActive});}
         if (action === 'hours_list') return send({shop_closed:closed.some(r=>r.date===p.date),rules:rules.filter(r=>r.date===p.date)});
         if (action === 'close') { if(!closed.some(r=>r.date===p.date)) closed.push({date:p.date}); return send({success:true}); }
         if (action === 'open') { const i=closed.findIndex(r=>r.date===p.date);if(i>=0)closed.splice(i,1);return send({success:true}); }
@@ -81,6 +85,8 @@ export async function startFixture(v3=false) {
         if (action === 'hours_add') {rules.push({...p,id:'fixture-rule-'+rules.length});return send({success:true});}
         if (action === 'booking_create' || action === 'special_booking_create' || action === 'booking_update' || action === 'direct_special_create') {
           if(closed.some(r=>r.date===p.date))return fail('Shop closed');
+          if(staffOptions&&p.stylist==='Assist'&&!assistActive){const old=bookings.find(r=>String(r.id)===String(p.id));if(!old||old.date!==p.date||old.time!==p.time)return fail('Assist inactive');}
+          if(staffOptions&&p.stylist==='Bank'){const old=bookings.find(r=>String(r.id)===String(p.id));p.service=old&&old.gender===p.gender?old.service:p.gender==='male'?'ตัดผมชาย':'ตัดผมหญิง';}
           if(staffPolicy && p.stylist==='Bank')p.duration_minutes=p.gender==='female'?120:60;
           if(staffPolicy && p.stylist==='Sindy')p.duration_minutes=60;
           const conflicts=[...bookings,...pending].filter(r=>String(r.id)!==String(p.id)&&overlap(r,p));

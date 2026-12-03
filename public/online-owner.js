@@ -10,7 +10,16 @@
   const editGender = () => document.querySelector('[name=editGender]:checked')?.value;
   const editEffectiveDuration = (date,time) => editingBooking && editingBooking.date===date && editingBooking.time.slice(0,5)===String(time).slice(0,5) && (editingBooking.stylist!=='Bank'||editingBooking.gender===editGender()) ? editDuration : bookingDuration(editingBooking?.stylist,editGender(),editDuration);
 
+  const staffOptions=document.documentElement.dataset.staffOptions==='true';
+  const sindyServices=['ทำสีผม','ฟอกสีผม','ดัดผม','ยืดผม','บำรุงผม','แก้ไขสีผม'];
+  const oldServices=['ตัดผมชาย','ตัดผมหญิง'];
+  const bankService=g=>g==='male'?'ตัดผมชาย':g==='female'?'ตัดผมหญิง':'';
+  let assistActive=false;
+  window.adoreStaffOptions={enabled:staffOptions,sindyServices,oldServices,bankService,assistActive:()=>assistActive};
+
   function makeServicePicker(input, id) {
+    if(staffOptions) return makeStaffPicker(input,id);
+
     const select = document.createElement('select');
     select.id = id;
     select.setAttribute('aria-label', 'เลือกบริการ');
@@ -91,6 +100,45 @@
     return { sync, validate };
   }
 
+  function makeStaffPicker(input,id){
+    const editing=id==='editServiceChoice';
+    const select=document.createElement('select');select.id=id;select.style.width='100%';select.setAttribute('aria-label','เลือกบริการ');
+    const display=document.createElement('div');display.className='staff-service-display';display.setAttribute('role','status');display.id=id+'Auto';
+    input.before(display,select);input.maxLength=200;input.placeholder='ระบุบริการอื่น ๆ';
+    let draft='',staff='',legacy=null;
+    const gender=()=>editing?editGender():selectedGender();
+    function render(){
+      const auto=staff==='Bank';
+      select.hidden=auto;select.style.display=auto?'none':'';select.required=!auto;
+      display.hidden=!auto;
+      if(auto){
+        const label=legacy&&legacy.gender===gender()&&legacy.service?legacy.service:bankService(gender());
+        input.value=label;display.textContent=label || 'เลือกเพศเพื่อระบุบริการอัตโนมัติ';
+      }
+      const custom=!auto&&select.value==='other';
+      input.hidden=!custom;input.style.display=custom?'':'none';input.required=custom;input.setCustomValidity('');
+    }
+    function sync(nextStaff,reset=false){
+      staff=nextStaff||(editing?editingBooking?.stylist:selectedStylist)||'Bank';
+      legacy=editing?editingBooking:null;
+      const value=reset?'':input.value;
+      const labels=staff==='Sindy'?sindyServices:oldServices;
+      select.replaceChildren(new Option('เลือกบริการ',''),...labels.map(v=>new Option(v,v)),new Option('อื่น ๆ (ระบุ)','other'));
+      select.value=value?(labels.includes(value)?value:'other'):'';
+      draft=select.value==='other'?value:'';
+      input.value=value;render();
+    }
+    select.addEventListener('change',()=>{input.value=select.value==='other'?draft:select.value;render();if(select.value==='other')input.focus();});
+    input.addEventListener('input',()=>{draft=input.value;input.setCustomValidity('');});
+    function validate(){
+      if(staff==='Bank'){render();if(!gender()){showToast('กรุณาระบุเพศลูกค้า');return false;}return true;}
+      if(!select.value){select.reportValidity();return false;}
+      if(select.value==='other'&&!input.value.trim()){input.setCustomValidity('กรุณาระบุบริการ');input.reportValidity();return false;}
+      return true;
+    }
+    sync();return {sync,validate,render};
+  }
+
   const createServicePicker = makeServicePicker(
     $('service'),
     'serviceChoice'
@@ -111,6 +159,12 @@
   bookingForm.addEventListener('reset', () => {
     setTimeout(() => createServicePicker.sync(), 0);
   });
+
+  if(staffOptions){
+    document.querySelectorAll('.tab[data-tab]').forEach(tab=>tab.addEventListener('click',()=>{if(tab.dataset.tab!==selectedStylist)createServicePicker.sync(tab.dataset.tab,true);}));
+    bookingForm.addEventListener('change',e=>{if(e.target.name==='gender')createServicePicker.render();});
+    document.querySelectorAll('[name=editGender]').forEach(r=>r.addEventListener('change',()=>editServicePicker.render()));
+  }
 
   let pending = [];
   let polling = false;
@@ -335,6 +389,21 @@
     }
   };
 
+  function applyAssistSetting(active){
+    if(!staffOptions)return;
+    assistActive=active===true;
+    const tab=document.querySelector('.tab[data-tab="Assist"]');
+    const card=$('countAssist').closest('.box');
+    if(!assistActive&&selectedStylist==='Assist'){
+      selectedStylist='Bank';tab.classList.remove('active');
+      document.querySelector('.tab[data-tab="Bank"]').classList.add('active');
+      createServicePicker.sync('Bank',true);
+    }
+    tab.hidden=!assistActive;card.hidden=!assistActive;
+    document.querySelector('.summary').classList.toggle('assist-inactive',!assistActive);
+    const state=$('ownerAssistState');if(state){state.checked=assistActive;state.setAttribute('aria-checked',String(assistActive));}
+    document.dispatchEvent(new CustomEvent('adore:staff-settings',{detail:{assist_active:assistActive}}));
+  }
   const settingsButton = $('ownerSettingsBtn');
   const settingsDialog = $('ownerSettingsDialog');
   const settingsActions = $('ownerSettingsActions');
@@ -343,6 +412,20 @@
   settingsButton.onclick = () => { if (loggedIn && !settingsDialog.open) settingsDialog.showModal(); };
   $('ownerSettingsClose').onclick = () => settingsDialog.close();
   document.addEventListener('adore:login-required', () => { if (settingsDialog.open) settingsDialog.close(); });
+
+  if(staffOptions){
+    const section=document.createElement('div');section.className='staff-settings-row';
+    const label=document.createElement('label');label.htmlFor='ownerAssistState';label.textContent='Assist · เปิดรับคิว';
+    const toggle=document.createElement('input');toggle.type='checkbox';toggle.id='ownerAssistState';toggle.setAttribute('role','switch');toggle.disabled=true;
+    section.append(label,toggle);settingsActions.append(section);settingsButton.hidden=false;
+    toggle.onchange=async()=>{
+      const requested=toggle.checked;toggle.disabled=true;
+      try{const data=await call('/owner/staff-settings',{method:'POST',body:JSON.stringify({assist_active:requested})});applyAssistSetting(data.assist_active);await loadBookings();showToast(requested?'เปิดรับคิว Assist แล้ว':'พักการรับคิว Assist แล้ว','success');}
+      catch(e){toggle.checked=assistActive;showToast(e.message);}
+      finally{toggle.disabled=false;}
+    };
+    applyAssistSetting(false);
+  }
 
   if (managedSessions) {
     const button = document.createElement('button');
@@ -448,6 +531,10 @@
         return;
       }
 
+      if(staffOptions){
+        if(typeof data.staff_settings?.assist_active!=='boolean')throw Error('ไม่สามารถโหลดการตั้งค่าช่าง');
+        applyAssistSetting(data.staff_settings.assist_active);$('ownerAssistState').disabled=false;
+      }
       bookings = data.bookings;
       pending = data.pending;
       renderSummary();

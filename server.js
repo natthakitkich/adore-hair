@@ -31,6 +31,7 @@ const MANAGED_SESSIONS = process.env.MANAGED_OWNER_SESSIONS === 'true';
 const BOOKING_AUDIT = process.env.OWNER_BOOKING_AUDIT === 'true';
 const SCHEMA_V3 = process.env.OWNER_SCHEMA_V3 === 'true';
 const STAFF_POLICY = SCHEMA_V3 && process.env.OWNER_STAFF_POLICY === 'true';
+const STAFF_OPTIONS = STAFF_POLICY && process.env.OWNER_STAFF_OPTIONS === 'true';
 const DEVICE_VERIFY = MANAGED_SESSIONS && PIN_MODE && process.env.OWNER_DEVICE_VERIFY === 'true';
 const MANAGED_SECONDS = 30 * 24 * 60 * 60;
 
@@ -294,6 +295,7 @@ const OWNER_ACTIONS = new Set([
 
 async function command(action, payload) {
   if (!OWNER_ACTIONS.has(action)) throw problem('คำสั่งไม่ถูกต้อง', 400);
+  if (STAFF_OPTIONS) return db(supabase.rpc('adore_owner_command_v5', {p_action:action,p:payload}));
   if (STAFF_POLICY) return db(supabase.rpc('adore_owner_command_v4', { p_action: action, p: payload }));
   if (SCHEMA_V3) return db(supabase.rpc('adore_owner_command_v3', { p_action: action, p: payload }));
   return db(supabase.rpc('adore_owner_command', {
@@ -342,6 +344,8 @@ function bookingPayload(body) {
     duration_minutes: Number(body.duration_minutes ?? 60),
     ...(STAFF_POLICY && typeof body.overlap_token === 'string' && /^[a-f0-9]{32}$/.test(body.overlap_token) ? {overlap_token:body.overlap_token} : {})
   };
+
+  if (STAFF_OPTIONS && payload.stylist==='Bank' && ['male','female'].includes(payload.gender)) payload.service=payload.gender==='male'?'ตัดผมชาย':'ตัดผมหญิง';
 
   if (
     !validDate(payload.date) ||
@@ -505,7 +509,7 @@ async function sendOwnerPage(res) {
   );
 
   // Publish the login mode, never the PIN or password.
-  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '" data-managed-sessions="' + (MANAGED_SESSIONS ? 'true' : 'false') + '" data-device-verify="' + (DEVICE_VERIFY ? 'true' : 'false') + '" data-owner-schema-v3="' + (SCHEMA_V3 ? 'true' : 'false') + '" data-staff-policy="' + (STAFF_POLICY ? 'true' : 'false') + '">');
+  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '" data-managed-sessions="' + (MANAGED_SESSIONS ? 'true' : 'false') + '" data-device-verify="' + (DEVICE_VERIFY ? 'true' : 'false') + '" data-owner-schema-v3="' + (SCHEMA_V3 ? 'true' : 'false') + '" data-staff-policy="' + (STAFF_POLICY ? 'true' : 'false') + '" data-staff-options="' + (STAFF_OPTIONS ? 'true' : 'false') + '">');
 
   html = html.replace(
     /<\/head\s*>/i,
@@ -585,13 +589,24 @@ app.get('/bookings', owner, route(async (req, res) => {
 
 // Owner-only availability: bundle the selected day's bookings and historical
 // reservations in one HTTP response. The old read-only API remains compatible.
+app.get('/owner/staff-settings', owner, route(async (req,res)=>{
+  if(!STAFF_OPTIONS) throw problem('ไม่รองรับการตั้งค่านี้',404);
+  res.json(await db(supabase.rpc('adore_owner_command_v5',{p_action:'staff_settings_get',p:{}})));
+}));
+app.post('/owner/staff-settings', owner, route(async (req,res)=>{
+  if(!STAFF_OPTIONS) throw problem('ไม่รองรับการตั้งค่านี้',404);
+  if(typeof req.body.assist_active!=='boolean') throw problem('การตั้งค่าไม่ถูกต้อง');
+  res.json(await db(supabase.rpc('adore_owner_command_v5',{p_action:'staff_settings_set',p:{assist_active:req.body.assist_active}})));
+}));
+
 app.get('/owner/availability', owner, route(async (req, res) => {
   const date = req.query.date;
   if (!validDate(date)) throw problem('วันที่ไม่ถูกต้อง');
 
   if (SCHEMA_V3) {
     const bookings = await db(supabase.from('bookings').select('*').eq('date', date).order('time', {ascending:true}));
-    return res.json({bookings:bookings || [],pending:[]});
+    const settings=STAFF_OPTIONS ? await db(supabase.rpc('adore_owner_command_v5',{p_action:'staff_settings_get',p:{}})) : null;
+    return res.json({bookings:bookings || [],pending:[],...(settings?{staff_settings:settings}:{})});
   }
   const [bookings, pending] = await Promise.all([
     db(supabase.from('bookings')
@@ -690,6 +705,7 @@ app.post('/owner/special-bookings', owner, route(async (req, res) => {
 app.post('/owner/special-bookings/direct', owner, route(async (req, res) => {
   const payload = bookingPayload(req.body);
 
+  if (STAFF_OPTIONS) return res.status(201).json(await db(supabase.rpc('adore_owner_command_v5',{p_action:'direct_special_create',p:payload})));
   if (STAFF_POLICY) return res.status(201).json(await db(supabase.rpc('adore_owner_command_v4',{p_action:'direct_special_create',p:payload})));
 
   // Opt in only after the additive RPC has been installed and verified.

@@ -15,12 +15,12 @@ async function freePort(){
   const s=createServer();s.listen(0,'127.0.0.1');await once(s,'listening');
   const port=s.address().port;await new Promise(r=>s.close(r));return port;
 }
-async function startApp(cwd,pin=false,atomic=false,trusted='',managed=false,verify=false,audit=false,v3=false,staff=false){
+async function startApp(cwd,pin=false,atomic=false,trusted='',managed=false,verify=false,audit=false,v3=false,staff=false,staffOptions=false){
   const fixture=await startFixture(v3);
   const port=await freePort();
   const url='http://127.0.0.1:'+port;
   // Deliberately do not inherit any production credentials.
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{}),...(trusted?{TRUSTED_PROXY_CIDRS:trusted}:{}),...(managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(verify?{OWNER_DEVICE_VERIFY:'true'}:{}),...(audit?{OWNER_BOOKING_AUDIT:'true'}:{}),...(v3?{OWNER_SCHEMA_V3:'true'}:{}),...(staff?{OWNER_STAFF_POLICY:'true'}:{})};
+  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{}),...(trusted?{TRUSTED_PROXY_CIDRS:trusted}:{}),...(managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(verify?{OWNER_DEVICE_VERIFY:'true'}:{}),...(audit?{OWNER_BOOKING_AUDIT:'true'}:{}),...(v3?{OWNER_SCHEMA_V3:'true'}:{}),...(staff?{OWNER_STAFF_POLICY:'true'}:{}),...(staffOptions?{OWNER_STAFF_OPTIONS:'true'}:{})};
   const child=spawn(process.execPath,['server.js'],{cwd,env,stdio:['ignore','pipe','pipe']});
   let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
   const stop=async()=>{if(child.exitCode===null){child.kill();await once(child,'exit');}await fixture.close();};
@@ -338,5 +338,44 @@ try{
       assert.deepEqual(opened.errors,[]);
       console.log('PASS enabled staff policy duration, preserve draft, Sindy confirmation, hidden special-hours controls '+size.width);
     }finally{await opened?.context.close();await app.stop();}
+  }
+  for(const size of [{width:390,height:844},{width:1280,height:900}]){
+    const app=await startApp(candidate,false,true,'',true,false,true,true,true,true);let first,second;
+    try{
+      first=await openPage(browser,app,size,true);const page=first.page;
+      await page.locator('#time').selectOption('13:00:00');
+      assert.equal(await page.locator('[data-tab="Assist"]').isVisible(),false);
+      assert.equal(await page.locator('#countAssist').isVisible(),false);
+      assert.equal(await page.locator('#serviceChoice').isVisible(),false);
+      await page.locator('label[for="g-female"]').click();
+      assert.equal(await page.locator('#serviceChoiceAuto').textContent(),'ตัดผมหญิง');
+      await page.locator('#name').fill('Auto Bank');
+      await page.locator('#bookingSubmitBtn').click();
+      await waitFor(page,'#list','Auto Bank');
+      assert.equal(app.fixture.bookings.find(r=>r.name==='Auto Bank').service,'ตัดผมหญิง');
+      await page.locator('[data-tab="Sindy"]').click();
+      const choices=await page.locator('#serviceChoice option').allTextContents();
+      assert.deepEqual(choices,['เลือกบริการ','ทำสีผม','ฟอกสีผม','ดัดผม','ยืดผม','บำรุงผม','แก้ไขสีผม','อื่น ๆ (ระบุ)']);
+      await page.locator('#serviceChoice').selectOption('other');assert.equal(await page.locator('#service').isVisible(),true);
+      await page.locator('#serviceChoice').selectOption('ฟอกสีผม');assert.equal(await page.locator('#service').isVisible(),false);
+      await page.locator('#ownerSettingsBtn').click();
+      await page.locator('#ownerAssistState').check();await page.locator('#ownerAssistState:not(:disabled)').waitFor();
+      await page.locator('#ownerSettingsClose').click();
+      assert.equal(await page.locator('[data-tab="Assist"]').isVisible(),true);
+      second=await openPage(browser,app,size,true);
+      assert.equal(await second.page.locator('[data-tab="Assist"]').isVisible(),true);
+      await page.locator('#ownerSettingsBtn').click();await page.locator('#ownerAssistState').uncheck();await page.locator('#ownerAssistState:not(:disabled)').waitFor();await page.locator('#ownerSettingsClose').click();
+      assert.equal(await page.locator('[data-tab="Assist"]').isVisible(),false);
+      await second.page.reload();await waitFor(second.page,'#time','enabled');
+      assert.equal(await second.page.locator('[data-tab="Assist"]').isVisible(),false);
+      await page.locator('#ownerSettingsBtn').click();await page.locator('#ownerOutsideHoursBtn').click();
+      await page.locator('#shSpecialStylist').selectOption('Bank');await page.locator('#shSpecialGender').selectOption('male');
+      assert.equal(await page.locator('#shSpecialAutoService').textContent(),'ตัดผมชาย');
+      assert.equal(await page.locator('#shSpecialService').isVisible(),false);
+      await page.locator('#shSpecialStylist').selectOption('Sindy');assert.equal(await page.locator('#shSpecialService').isVisible(),true);
+      assert.equal(await page.locator('#shSpecialStylist option[value="Assist"]').count(),0);
+      assert.deepEqual(first.errors,[]);assert.deepEqual(second.errors,[]);
+      console.log('PASS staff options: auto Bank, Sindy services, Assist settings cross-device, outside-hours '+size.width);
+    }finally{await second?.context.close();await first?.context.close();await app.stop();}
   }
 }finally{await browser.close();}
