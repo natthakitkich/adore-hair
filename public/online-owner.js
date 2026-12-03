@@ -4,6 +4,11 @@
   const originalFetch = window.fetch.bind(window);
   const $ = id => document.getElementById(id);
   const CREATE_DURATION = 60;
+  const staffPolicy = document.documentElement.dataset.staffPolicy === 'true';
+  const bookingDuration = (staff, gender, fallback=60) => staffPolicy && staff==='Bank' ? (gender==='female'?120:60) : staffPolicy && staff==='Sindy' ? 60 : fallback;
+  const selectedGender = () => document.querySelector('[name=gender]:checked')?.value;
+  const editGender = () => document.querySelector('[name=editGender]:checked')?.value;
+  const editEffectiveDuration = (date,time) => editingBooking && editingBooking.date===date && editingBooking.time.slice(0,5)===String(time).slice(0,5) && (editingBooking.stylist!=='Bank'||editingBooking.gender===editGender()) ? editDuration : bookingDuration(editingBooking?.stylist,editGender(),editDuration);
 
   function makeServicePicker(input, id) {
     const select = document.createElement('select');
@@ -154,6 +159,9 @@
     });
   }
 
+  function startTaken(rows,date,time,stylist,excludeId){
+    return rows.some(r=>r.date===date&&r.stylist===stylist&&String(r.id)!==String(excludeId)&&r.time.slice(0,5)===time.slice(0,5));
+  }
   function requireLogin() {
     loggedIn = false;
     loginOverlay.classList.remove('hidden');
@@ -161,7 +169,7 @@
   }
 
   async function call(url, options = {}) {
-    const response = await originalFetch(url, {
+    const response = await ownerFetch(url, {
       credentials: 'same-origin',
       ...options,
       headers: {
@@ -208,12 +216,23 @@
       const body = JSON.parse(options.body);
 
       body.duration_minutes =
-        method === 'POST' ? CREATE_DURATION : editDuration;
+        method === 'POST' ? bookingDuration(body.stylist,body.gender,CREATE_DURATION) : editEffectiveDuration(body.date,body.time);
 
       nextOptions.body = JSON.stringify(body);
     }
 
-    const response = await originalFetch(input, nextOptions);
+    let response = await originalFetch(input, nextOptions);
+    // Only retry a definitive, pre-write conflict challenge. No retry on network failure.
+    if (staffPolicy && url.origin===location.origin && ['POST','PUT'].includes(method) &&
+        (/^\/bookings(?:\/[^/]+)?$/.test(url.pathname)||url.pathname==='/owner/special-bookings/direct'||url.pathname==='/owner/special-bookings') &&
+        response.status===409 && typeof nextOptions.body==='string') {
+      const challenge=await response.clone().json().catch(()=>({}));
+      if(challenge.code==='SINDY_OVERLAP_CONFIRM' && /^[a-f0-9]{32}$/.test(challenge.overlap_token||'')){
+        if(window.confirm('ช่วงนี้มีนัดของ Sindy อยู่แล้ว หากจัดสรรเวลาได้ ต้องการยืนยันรับคิวแทรกหรือไม่?')){
+          response=await originalFetch(input,{...nextOptions,body:JSON.stringify({...JSON.parse(nextOptions.body),overlap_token:challenge.overlap_token})});
+        } else return new Response(JSON.stringify({error:'ยังไม่ได้บันทึกคิว กรุณาเลือกเวลาอื่น'}),{status:409,headers:{'Content-Type':'application/json'}});
+      }
+    }
 
     if (
       url.origin === location.origin &&
@@ -388,13 +407,11 @@
 
       option.value = time;
       option.textContent = time.slice(0, 5);
-      option.disabled = blocked(
-        [...bookings, ...pending],
-        selectedDate,
-        time,
-        CREATE_DURATION,
-        selectedStylist
-      );
+      const rows=[...bookings,...pending];
+      const conflict=blocked(rows,selectedDate,time,bookingDuration(selectedStylist,selectedGender()),selectedStylist);
+      const canOverride=staffPolicy&&selectedStylist==='Sindy'&&conflict&&!startTaken(rows,selectedDate,time,selectedStylist);
+      option.disabled=conflict&&!canOverride;
+      if(canOverride){option.dataset.overlap='true';option.textContent+=' · คิวแทรก';}
 
       timeSelect.appendChild(option);
     }
@@ -405,8 +422,15 @@
     timeSelect.value =
       available.some(x => x.value === previous)
         ? previous
-        : available[0]?.value || '';
+        : (available.find(o=>!o.dataset.overlap)||available[0])?.value || '';
   };
+
+  if(staffPolicy) bookingForm.addEventListener('change',e=>{
+    if(e.target.name!=='gender')return;
+    const previous=timeSelect.value;renderTimeOptions();
+    if(previous&&timeSelect.value!==previous){timeSelect.value='';bookingSubmitBtn.disabled=true;showToast('เวลาที่เลือกไม่พอกับระยะเวลาบริการ กรุณาเลือกเวลาใหม่');}
+  });
+  if(staffPolicy) timeSelect.addEventListener('change',()=>{renderBookingAvailability();});
 
   loadBookings = async function () {
     const version = ++loadVersion;
@@ -490,6 +514,7 @@
                  </div>`
               : ''
           }
+          ${staffPolicy && booking.sindy_overlap_confirmed===true ? '<div class="card-sub">รับคิวแทรกโดยยืนยันแล้ว</div>' : ''}
           <div class="card-actions">
             <button class="ghost manage-btn" type="button">
               จัดการ
@@ -553,14 +578,11 @@
 
         option.value = time;
         option.textContent = time.slice(0, 5);
-        option.disabled = blocked(
-          rows,
-          date,
-          time,
-          editDuration,
-          current.stylist,
-          current.id
-        );
+        const unchanged=date===current.date&&time.slice(0,5)===current.time.slice(0,5)&&(current.stylist!=='Bank'||current.gender===editGender());
+        const conflict=blocked(rows,date,time,editEffectiveDuration(date,time),current.stylist,current.id);
+        const canOverride=staffPolicy&&current.stylist==='Sindy'&&conflict&&!startTaken(rows,date,time,current.stylist,current.id);
+        option.disabled=staffPolicy&&unchanged?false:conflict&&!canOverride;
+        if(canOverride&&!unchanged){option.dataset.overlap='true';option.textContent+=' · คิวแทรก';}
 
         editTime.appendChild(option);
       }
@@ -587,6 +609,11 @@
     }
   };
 
+  if(staffPolicy) document.querySelectorAll('[name=editGender]').forEach(r=>r.addEventListener('change',async()=>{
+    const previous=editTime.value;await generateEditTimeOptions(editDate.value);
+    if(previous&&editTime.value!==previous){editTime.value='';$('saveEdit').disabled=true;showToast('กรุณาเลือกเวลาที่รองรับระยะเวลาบริการ');}
+  }));
+  if(staffPolicy) editTime.addEventListener('change',()=>{$('saveEdit').disabled=!editTime.value;});
   editDate.onchange = () => {
     generateEditTimeOptions(editDate.value);
   };
@@ -612,7 +639,7 @@
               document.querySelector('[name=editGender]:checked')?.value,
             service: editService.value.trim(),
             note: editNote.value.trim(),
-            duration_minutes: editDuration
+            duration_minutes: editEffectiveDuration(editDate.value,editTime.value)
           })
         }
       );

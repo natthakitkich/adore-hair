@@ -18,7 +18,7 @@
   dialog.append(title,description,status,list,controls);document.body.append(dialog);
   let cursor=null,version=0;
   const actions={INSERT:'เพิ่มคิว',UPDATE:'แก้ไขคิว',DELETE:'ลบคิว'};
-  const fields={date:'วันที่',time:'เวลา',stylist:'ช่าง',duration_minutes:'ระยะเวลา',name:'ชื่อลูกค้า',phone:'เบอร์โทร',service:'บริการ',note:'หมายเหตุ/ข้อมูลมัดจำ',gender:'เพศ',is_special:'ประเภทคิว',online_request_id:'การเชื่อมโยงคำขอ'};
+  const fields={date:'วันที่',time:'เวลา',stylist:'ช่าง',duration_minutes:'ระยะเวลา',name:'ชื่อลูกค้า',phone:'เบอร์โทร',service:'บริการ',note:'หมายเหตุ/ข้อมูลมัดจำ',gender:'เพศ',is_special:'ประเภทคิว',online_request_id:'การเชื่อมโยงคำขอ',sindy_overlap_confirmed:'ยืนยันรับคิวแทรก'};
   async function load(before=null){
     const seq=++version;refresh.disabled=older.disabled=true;status.textContent='กำลังโหลด…';list.replaceChildren();cursor=null;
     try{
