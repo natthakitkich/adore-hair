@@ -10,6 +10,8 @@ import {
 import { createClient } from '@supabase/supabase-js';
 import { createPinGuard, isFourDigitPin } from './lib/pin-auth.js';
 import { parseTrustedProxies } from './lib/trusted-proxy.js';
+import { createManagedSessions, deviceLabel } from './lib/managed-sessions.js';
+import { securityHeaders } from './lib/security-headers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -25,6 +27,10 @@ const OWNER_PIN = process.env.OWNER_PIN || '';
 const PIN_MODE = OWNER_PIN !== '';
 const ATOMIC_SPECIAL = process.env.ATOMIC_SPECIAL_BOOKING === 'true';
 const SESSION_SECRET = process.env.SESSION_SECRET || '';
+const MANAGED_SESSIONS = process.env.MANAGED_OWNER_SESSIONS === 'true';
+const BOOKING_AUDIT = process.env.OWNER_BOOKING_AUDIT === 'true';
+const DEVICE_VERIFY = MANAGED_SESSIONS && PIN_MODE && process.env.OWNER_DEVICE_VERIFY === 'true';
+const MANAGED_SECONDS = 30 * 24 * 60 * 60;
 
 // จำการเข้าสู่ระบบ 365 วัน
 // ต่ออายุเมื่อมีการใช้งานและผ่านการต่ออายุครั้งก่อนอย่างน้อย 1 วัน
@@ -67,16 +73,16 @@ const checkPin = PIN_MODE ? createPinGuard({
   }))
 }) : null;
 
+const managed = MANAGED_SESSIONS ? createManagedSessions({
+  secret: SESSION_SECRET,
+  rpc: (args) => db(supabase.rpc('adore_owner_session_v1', args))
+}) : null;
+
 app.disable('x-powered-by');
 app.set('trust proxy', parseTrustedProxies(process.env.TRUSTED_PROXY_CIDRS || ''));
 
-app.use(express.json({
-  limit: '1mb'
-}));
-
 app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'same-origin');
+  for (const [name, value] of Object.entries(securityHeaders(APP_URL.protocol === 'https:'))) res.setHeader(name, value);
 
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     if (
@@ -92,6 +98,8 @@ app.use((req, res, next) => {
 
   next();
 });
+
+app.use(express.json({limit: '1mb'}));
 
 // Liveness only: no Supabase access, session renewal, or customer information.
 app.get('/health', (_req, res) => {
@@ -148,8 +156,19 @@ function cookie(value, seconds) {
   ].filter(Boolean).join('; ');
 }
 
-function owner(req, res, next) {
+async function owner(req, res, next) {
   res.setHeader('Cache-Control', 'no-store');
+
+  if (MANAGED_SESSIONS) {
+    try {
+      const session = await managed.check(req.headers.cookie);
+      if (!session) return res.status(401).json({error:'กรุณาเข้าสู่ระบบเจ้าของร้าน'});
+      req.managedSession = session;
+      return next();
+    } catch {
+      return res.status(503).json({error:'ระบบตรวจสอบการเข้าสู่ระบบไม่พร้อมใช้งาน'});
+    }
+  }
 
   const session = hasSession(req);
 
@@ -378,7 +397,8 @@ app.post(
   route(async (req, res) => {
     const credential = req.body?.password;
     if (PIN_MODE) {
-      const result = await checkPin(credential, req.ip);
+      const deviceVerified = !DEVICE_VERIFY || (typeof req.body?.device_password === 'string' && same(req.body.device_password, OWNER_PASSWORD));
+      const result = await checkPin(credential, req.ip, deviceVerified);
       if (!result.ok) {
         if (result.status === 429) {
           res.setHeader('Retry-After', String(result.retryAfter));
@@ -387,10 +407,16 @@ app.post(
         if (result.status === 503) {
           throw problem('ระบบตรวจสอบ PIN ไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง', 503);
         }
-        throw problem('PIN ไม่ถูกต้อง', 401);
+        throw problem(DEVICE_VERIFY ? 'PIN หรือรหัสยืนยันอุปกรณ์ไม่ถูกต้อง' : 'PIN ไม่ถูกต้อง', 401);
       }
     } else if (typeof credential !== 'string' || !same(credential, OWNER_PASSWORD)) {
       throw problem('รหัสผ่านไม่ถูกต้อง', 401);
+    }
+
+    if (MANAGED_SESSIONS) {
+      const token = await managed.create(deviceLabel(req.headers['user-agent']));
+      res.setHeader('Set-Cookie', cookie(token, MANAGED_SECONDS));
+      return res.json({ success: true });
     }
 
     const value =
@@ -414,10 +440,56 @@ app.get('/owner/session', owner, (req, res) => {
   });
 });
 
-app.post('/owner/logout', (req, res) => {
+app.post('/owner/logout', route(async (req, res) => {
+  if (MANAGED_SESSIONS) {
+    // If the store is down, report failure; never claim server-side revocation.
+    try { await managed.logout(req.headers.cookie); }
+    catch { throw problem('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่', 503); }
+  }
   res.setHeader('Set-Cookie', cookie('', 0));
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ success: true });
-});
+}));
+
+// Audit records are metadata only. Cursor is an opaque decimal string, not a JS number.
+app.get('/owner/audit', owner, route(async (req, res) => {
+  if (!BOOKING_AUDIT) throw problem('ระบบประวัติคิวยังไม่เปิดใช้งาน', 404);
+  const before = req.query.before;
+  if (before !== undefined && (typeof before !== 'string' || !/^[1-9][0-9]{0,18}$/.test(before) || BigInt(before) > 9223372036854775807n))
+    throw problem('ตัวระบุหน้าประวัติไม่ถูกต้อง');
+  const result = await db(supabase.rpc('adore_booking_audit_list_v1', {p_before_id:before ?? null,p_limit:50}));
+  if (!result || !Array.isArray(result.events) || result.events.length > 50 ||
+      (result.next_cursor !== null && (typeof result.next_cursor !== 'string' || !/^[1-9][0-9]{0,18}$/.test(result.next_cursor))))
+    throw problem('ระบบประวัติคิวไม่พร้อมใช้งาน',503);
+  // Explicit projection: never send extra fields returned by an altered backend.
+  const events = result.events.map(e => ({
+    id:String(e.id),booking_id:String(e.booking_id),event_at:e.event_at,action:e.action,
+    booking_date:e.booking_date,booking_time:e.booking_time,stylist:e.stylist,
+    changed_fields:Array.isArray(e.changed_fields) ? e.changed_fields : []
+  }));
+  res.json({events,next_cursor:result.next_cursor});
+}));
+
+app.get('/owner/devices', owner, route(async (req, res) => {
+  if (!MANAGED_SESSIONS) throw problem('ระบบจัดการอุปกรณ์ยังไม่เปิดใช้งาน', 404);
+  res.json(await managed.list(req.managedSession.key));
+}));
+
+app.post('/owner/devices/revoke', owner, route(async (req, res) => {
+  if (!MANAGED_SESSIONS) throw problem('ระบบจัดการอุปกรณ์ยังไม่เปิดใช้งาน', 404);
+  const id = req.body?.id;
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+    throw problem('อุปกรณ์ไม่ถูกต้อง');
+  await managed.revoke(req.managedSession.key, id);
+  res.json({success:true});
+}));
+
+app.post('/owner/devices/revoke-all', owner, route(async (req, res) => {
+  if (!MANAGED_SESSIONS) throw problem('ระบบจัดการอุปกรณ์ยังไม่เปิดใช้งาน', 404);
+  await managed.revokeAll(req.managedSession.key);
+  res.setHeader('Set-Cookie', cookie('', 0));
+  res.json({success:true});
+}));
 
 // ส่งหน้าเว็บเดิม พร้อมส่วนเสริม
 async function sendOwnerPage(res) {
@@ -427,16 +499,16 @@ async function sendOwnerPage(res) {
   );
 
   // Publish the login mode, never the PIN or password.
-  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '">');
+  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '" data-managed-sessions="' + (MANAGED_SESSIONS ? 'true' : 'false') + '" data-device-verify="' + (DEVICE_VERIFY ? 'true' : 'false') + '">');
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/special-hours.css"></head>'
+    '<link rel="stylesheet" href="/special-hours.css">' + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '</head>'
   );
 
   html = html.replace(
     /<\/body\s*>/i,
-    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script></body>'
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script>' + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + '</body>'
   );
 
   res.setHeader('Cache-Control', 'no-store');

@@ -47,8 +47,18 @@ docker exec "$PG_CONTAINER" createdb -U postgres adore_fixture_restore
 tables=(bookings booking_legacy closed_days public_closed_days online_requests adore_special_hours)
 args=()
 for table in "${tables[@]}"; do args+=("-t" "public.$table"); done
-docker exec "$PG_CONTAINER" pg_dump -U postgres --no-owner --no-privileges "${args[@]}" postgres > "$RUNNER_TEMP/adore-fixture-backup.sql"
-docker exec -i "$PG_CONTAINER" psql -U postgres -d adore_fixture_restore -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/adore-fixture-backup.sql" >/dev/null
+# The legacy six-table snapshot does not contain private audit schema/functions.
+# A selective table dump does contain trigger DDL. Omit only this exact trigger
+# from the isolated restore archive, while keeping all six tables, rows, indexes and constraints.
+docker exec "$PG_CONTAINER" pg_dump -U postgres -Fc --no-owner --no-privileges "${args[@]}" postgres > "$RUNNER_TEMP/adore-fixture-backup.dump"
+docker cp "$RUNNER_TEMP/adore-fixture-backup.dump" "$PG_CONTAINER:/tmp/adore-fixture-backup.dump"
+docker exec "$PG_CONTAINER" pg_restore -l /tmp/adore-fixture-backup.dump > "$RUNNER_TEMP/adore-restore-toc.txt"
+[[ "$(grep -cE ' TRIGGER public bookings adore_booking_audit_v1 [^ ]+$' "$RUNNER_TEMP/adore-restore-toc.txt")" == 1 ]]
+sed -E '/ TRIGGER public bookings adore_booking_audit_v1 [^ ]+$/d' "$RUNNER_TEMP/adore-restore-toc.txt" > "$RUNNER_TEMP/adore-restore-filtered.txt"
+docker cp "$RUNNER_TEMP/adore-restore-filtered.txt" "$PG_CONTAINER:/tmp/adore-restore-filtered.txt"
+docker exec "$PG_CONTAINER" pg_restore -U postgres -d adore_fixture_restore --exit-on-error --no-owner --no-privileges -L /tmp/adore-restore-filtered.txt /tmp/adore-fixture-backup.dump
+docker exec "$PG_CONTAINER" rm -f /tmp/adore-fixture-backup.dump /tmp/adore-restore-filtered.txt
+echo "PASS six-table restore excludes only the new audit trigger dependency"
 for table in "${tables[@]}"; do
   query="SELECT count(*) || ':' || md5(coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text) FROM public.$table t"
   before="$(pg -Atc "$query")"
@@ -57,4 +67,4 @@ for table in "${tables[@]}"; do
   echo "PASS restored synthetic $table (count and all-row digest match)"
 done
 docker exec "$PG_CONTAINER" dropdb -U postgres adore_fixture_restore
-rm -f "$RUNNER_TEMP/adore-fixture-backup.sql" "$RUNNER_TEMP/adore-race-first.txt" "$RUNNER_TEMP/adore-race-second.txt"
+rm -f "$RUNNER_TEMP/adore-fixture-backup.dump" "$RUNNER_TEMP/adore-restore-toc.txt" "$RUNNER_TEMP/adore-restore-filtered.txt" "$RUNNER_TEMP/adore-race-first.txt" "$RUNNER_TEMP/adore-race-second.txt"

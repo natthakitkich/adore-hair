@@ -29,9 +29,9 @@ async function freePort(){
   const s=createServer();s.listen(0,'127.0.0.1');await once(s,'listening');
   const p=s.address().port;await new Promise(r=>s.close(r));return p;
 }
-async function start(){
+async function start(options={}){
   const port=await freePort(),url='http://127.0.0.1:'+port;
-  const child=spawn(process.execPath,['server.js'],{env:{PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:dbURL,SUPABASE_SERVICE_ROLE_KEY:service,OWNER_PASSWORD:'fixture-only-password-47',OWNER_PIN:pin,SESSION_SECRET:'fixture-only-session-secret-0123456789-abcdef',ATOMIC_SPECIAL_BOOKING:'true'},stdio:['ignore','pipe','pipe']});
+  const child=spawn(process.execPath,['server.js'],{env:{PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:dbURL,SUPABASE_SERVICE_ROLE_KEY:service,OWNER_PASSWORD:'fixture-only-password-47',OWNER_PIN:pin,SESSION_SECRET:'fixture-only-session-secret-0123456789-abcdef',ATOMIC_SPECIAL_BOOKING:'true',...(options.managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(options.verify?{OWNER_DEVICE_VERIFY:'true'}:{}),...(options.audit?{OWNER_BOOKING_AUDIT:'true'}:{})},stdio:['ignore','pipe','pipe']});
   let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
   const stop=async()=>{if(child.exitCode===null&&child.signalCode===null){child.kill();await once(child,'exit');}};
   for(let i=0;i<100;i++){
@@ -51,6 +51,9 @@ try{
     const client=db(role);
     const p=await client.rpc('adore_pin_attempt_v1',{p_client:'a'.repeat(64),p_matches:true});
     assert.ok(p.error,role+' unexpectedly allowed PIN RPC');
+    const audit=await client.rpc('adore_booking_audit_list_v1',{p_before_id:null,p_limit:50});assert.ok(audit.error,role+' unexpectedly allowed audit RPC');
+    const sessions=await client.rpc('adore_owner_session_v1',{p_action:'check',p_key:'a'.repeat(64)});
+    assert.ok(sessions.error,role+' unexpectedly allowed session RPC');
     const b=await client.rpc('adore_direct_special_v1',{p:{}});
     assert.ok(b.error,role+' unexpectedly allowed booking RPC');
     const q=await client.from('bookings').select('id');
@@ -59,7 +62,8 @@ try{
   const access=await db('service_role').from('online_requests').select('id,date,time,stylist,duration_minutes').eq('date','2030-01-01').eq('status','pending');
   assert.equal(access.error,null);assert.equal(access.data.length,1);
   console.log('PASS actual PostgREST JWT role permissions');
-  app=await start();
+  app=await start({audit:true});
+  assert.equal((await call(app,'/owner/audit')).status,401);
   const login=await call(app,'/owner/login',{password:pin});
   assert.equal(login.status,200);assert.ok(login.cookie);
   const cookie=login.cookie.split(';')[0];
@@ -73,7 +77,36 @@ try{
   assert.equal(second.status,409);assert.equal(second.body.code,'BOOKING_CONFLICT');
   const stored=await db('service_role').from('bookings').select('id').eq('date',p.date);
   assert.equal(stored.error,null);assert.equal(stored.data.length,1);
-  for(let i=0;i<5;i++)assert.equal((await call(app,'/owner/login',{password:'0000'})).status,401);
+  const history=await call(app,'/owner/audit',undefined,cookie);
+  assert.equal(history.status,200);assert.ok(history.body.events.some(e=>e.booking_id===String(first.body.id)&&e.action==='INSERT'));
+  assert.equal(history.body.events.some(e=>Object.hasOwn(e,'name')||Object.hasOwn(e,'note')||Object.hasOwn(e,'phone')),false);
+  assert.equal(JSON.stringify(history.body).includes('Fixture API'),false);
+  assert.equal((await call(app,'/owner/audit?before=9223372036854775808',undefined,cookie)).status,400);
+  assert.equal((await call(app,'/owner/audit?before=1&before=2',undefined,cookie)).status,400);
+  console.log('PASS authenticated audit API, private fields absent, atomic booking logged and cursor validation');
+  // Managed mode rejects legacy cookies, reuses durable PIN accounting and persists sessions.
+  await app.stop();app=await start({managed:true,verify:true,audit:true});
+  assert.equal((await call(app,'/owner/session',undefined,cookie)).status,401);
+  assert.equal((await call(app,'/owner/login',{password:pin,device_password:'wrong'})).status,401);
+  const login1=await call(app,'/owner/login',{password:pin,device_password:'fixture-only-password-47'});
+  const login2=await call(app,'/owner/login',{password:pin,device_password:'fixture-only-password-47'});
+  assert.equal(login1.status,200);assert.equal(login2.status,200);
+  const c1=login1.cookie.split(';')[0],c2=login2.cookie.split(';')[0];
+  assert.match(c1,/adore_session=v2\.[a-f0-9]{64}/);
+  assert.equal((await call(app,'/owner/session',undefined,c1)).status,200);
+  await app.stop();app=await start({managed:true,verify:true,audit:true});
+  const list=await call(app,'/owner/devices',undefined,c1);
+  assert.equal(list.status,200);assert.equal(list.body.devices.length,2);
+  const other=list.body.devices.find(x=>!x.current);assert.ok(other);assert.equal('session_key' in other,false);
+  assert.equal((await call(app,'/owner/devices/revoke',{id:other.id},c1)).status,200);
+  assert.equal((await call(app,'/owner/session',undefined,c2)).status,401);
+  assert.equal((await call(app,'/owner/audit',undefined,c2)).status,401);
+  assert.equal((await call(app,'/owner/devices/revoke-all',{},c1)).status,200);
+  assert.equal((await call(app,'/owner/session',undefined,c1)).status,401);
+  console.log('PASS real gateway managed sessions, additional credential, persistence, device revocation and global logout');
+  await app.stop();app=await start();
+  // One incorrect additional credential was counted by the existing durable PIN guard.
+  for(let i=0;i<4;i++)assert.equal((await call(app,'/owner/login',{password:'0000'})).status,401);
   await app.stop();app=await start();
   const blocked=await call(app,'/owner/login',{password:pin});
   assert.equal(blocked.status,429);assert.ok(Number(blocked.retry)>0);

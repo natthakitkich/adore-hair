@@ -1,0 +1,14 @@
+/* Only loaded when managed owner sessions are enabled. */
+#ownerDevicesDialog{
+  width:min(92vw,480px);max-height:85dvh;overflow:auto;
+  color:var(--sg-text,var(--text));background:var(--sg-modal,var(--bg));
+  border:1px solid var(--sg-line,var(--stroke));border-radius:24px;
+  padding:20px;box-shadow:var(--sg-shadow,var(--shadow));font:inherit;
+}
+#ownerDevicesDialog::backdrop{background:rgba(0,0,0,.48)}
+#ownerDevicesDialog h2{font-size:1.15rem;margin:0 0 12px}
+#ownerDevicesDialog .owner-device-row{display:flex;align-items:center;gap:8px;justify-content:space-between;border-bottom:1px solid var(--sg-line,var(--stroke));padding:8px 0}
+#ownerDevicesDialog .owner-device-row p{font-size:.85rem;margin:0;overflow-wrap:anywhere}
+#ownerDevicesDialog button{margin:4px;white-space:normal;font:inherit;font-size:.85rem}
+#ownerDevicesBtn{white-space:nowrap;padding:8px}
+@media(max-width:520px){html[data-managed-sessions="true"] .topbar{gap:6px;flex-wrap:wrap}html[data-managed-sessions="true"] .topbar .brand{flex:1 1 100%}}
