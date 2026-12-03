@@ -25,7 +25,7 @@ BEGIN
    IF NOT FOUND THEN RETURN NULL; END IF;
    slip_hash:=encode(extensions.digest(row_data.slip_jpeg,'sha256'),'hex');
    IF slip_hash IS DISTINCT FROM p->>'sha256' THEN RETURN NULL; END IF;
-   RETURN jsonb_build_object('booking_id',p->>'booking_id','sha256',slip_hash,'jpeg',encode(row_data.slip_jpeg,'base64'));
+   RETURN jsonb_build_object('booking_id',p->>'booking_id','sha256',slip_hash,'jpeg',replace(encode(row_data.slip_jpeg,'base64'),chr(10),''));
  END IF;
  RAISE EXCEPTION 'Invalid backup action' USING ERRCODE='22023';
 END;
