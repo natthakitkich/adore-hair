@@ -341,8 +341,8 @@ function bookingPayload(body) {
     gender: String(body.gender || ''),
     service: String(body.service || '').trim(),
     note: String(body.note || '').trim() || null,
-    duration_minutes: Number(body.duration_minutes ?? 60),
-    ...(STAFF_POLICY && typeof body.overlap_token === 'string' && /^[a-f0-9]{32}$/.test(body.overlap_token) ? {overlap_token:body.overlap_token} : {})
+    // Never forward a client-supplied overlap token. V4/V5 RPC atomically rejects conflicts.
+    duration_minutes: Number(body.duration_minutes ?? 60)
   };
 
   if (STAFF_OPTIONS && payload.stylist==='Bank' && ['male','female'].includes(payload.gender)) payload.service=payload.gender==='male'?'ตัดผมชาย':'ตัดผมหญิง';
@@ -814,8 +814,8 @@ app.use((error, req, res, next) => {
   let status = error.status || 500;
   let message = error.message || 'เกิดข้อผิดพลาด';
 
-  if (STAFF_POLICY && error.code === 'P0409' && /^[a-f0-9]{32}$/.test(error.details || '')) {
-    return res.status(409).json({error:'ช่วงเวลานี้มีนัดของ Sindy อยู่แล้ว',code:'SINDY_OVERLAP_CONFIRM',overlap_token:error.details});
+  if (STAFF_POLICY && error.code === 'P0409') {
+    return res.status(409).json({error:'ช่วงเวลานี้ Sindy มีคิวแล้ว กรุณาเลือกเวลาอื่น',code:'BOOKING_CONFLICT'});
   }
   if (error.code === 'P0001') {
     status = message === 'Shop closed' ? 403 : 409;
