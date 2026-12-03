@@ -1,0 +1,11 @@
+# Legacy SQL compatibility and backup recovery drill
+
+Read-only review of the real Supabase function definitions on 2026-12-03 confirmed:
+- The old owner dispatcher rejects public slots, request, approve, reject and public close/open operations, while retaining legacy functions for compatibility.
+- adore_command and adore_owner_command take the same advisory transaction lock used by the new optional direct special booking RPC. adore_busy uses timestamp ranges, including cross-day overlaps. The new direct RPC deliberately retains the old direct route's same-date conflict behavior; cross-midnight conflicts involving prior-day bookings are a known limitation to review separately, not silently change.
+- The existing emergency snapshot RPC returns six table arrays and a data hash when changed; the unchanged response may omit the tables. Authentication uses a private credential table. Do not invoke the production snapshot or export credential data.
+- The four existing functions remain restricted to service_role among the checked API roles. No live functions/grants/data modified.
+
+The CI fixture models only the regular-booking lock and overlap contract, not the full original SQL. Mixed-race tests use PostgreSQL with the real proposed new RPC, in both lock orderings. The backup drill exports all six synthetic tables to a separate disposable database, restores them, and verifies row count and full-row digest for each. It does not test the Apps Script CSV/JSON format or restore any actual customer records. The private original SQL definitions are not committed to this public repository.
+
+Real backup restore remains a gate: obtain authorized private access to the latest complete backup, verify all six table arrays/counts and timestamps, compare against a consistent source snapshot (account for new bookings and retention), and restore into an isolated database. Never put customer rows, phone numbers, notes, backup tokens, or private SQL exports in GitHub logs or artifacts. Do not use the production project for restore. Before release, test full original RPC definitions in a private local Supabase stack with synthetic records and the proposed additive SQL; verify actual provider proxy settings before enabling optional proxy trust. No production merge, deploy, schema or configuration changes authorized.
