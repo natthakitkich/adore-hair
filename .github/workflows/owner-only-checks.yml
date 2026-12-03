@@ -20,6 +20,6 @@ jobs:
         run: |
           node --version
           node --check server.js
-          find public lib tests -name '*.js' -exec node --check {} \;
+          find public lib tests -name '*.js' -exec sh -c 'for file do node --check "$file" || exit 1; done' sh {} +
       - name: Unit and static regression checks
         run: npm test
