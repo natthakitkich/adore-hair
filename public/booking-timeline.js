@@ -84,7 +84,7 @@ function bookingButton(item,staff,untimed=false) {
   btn.dataset.bookingId=String(b.id);
   const range=item.start===null?'ไม่ทราบเวลา':clock(item.start)+(item.end===null?' · ไม่ทราบระยะเวลา':'–'+clock(item.end));
   btn.append(element('span','tl-book-time',range),element('strong','tl-book-name',b.name||'ไม่ระบุชื่อ'),element('span','tl-book-service',b.service||'ไม่ระบุบริการ'));
-  if(b.is_special===true||b.sindy_overlap_confirmed===true)btn.append(element('span','tl-book-tag',[b.is_special===true?'คิวพิเศษ':'',b.sindy_overlap_confirmed===true?'คิวแทรก':''].filter(Boolean).join(' · ')));
+  if(b.is_special===true||b.sindy_overlap_confirmed===true)btn.append(element('span','tl-book-tag',[b.is_special===true?'คิวพิเศษ':'',b.sindy_overlap_confirmed===true?'คิวซ้อนเดิม':''].filter(Boolean).join(' · ')));
   btn.setAttribute('aria-label',[staff,range,b.name,b.service,'จัดการคิว'].filter(Boolean).join(' · '));
   btn.onclick=()=>{
     if(snapshot?.date!==selectedDate||!loginOverlay.classList.contains('hidden'))return;
