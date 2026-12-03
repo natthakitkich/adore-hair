@@ -33,8 +33,11 @@ jobs:
           persist-credentials: false
       - name: Install test runtime (no production secrets)
         run: |
-          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1 cors@2.8.5
-          npx playwright install --with-deps chromium
+          npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/adore-test-runtime" --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1 cors@2.8.5
+          ln -s "$RUNNER_TEMP/adore-test-runtime/node_modules/playwright" node_modules/playwright
+          ln -s "$RUNNER_TEMP/adore-test-runtime/node_modules/cors" node_modules/cors
+          "$RUNNER_TEMP/adore-test-runtime/node_modules/.bin/playwright" install --with-deps chromium
       - name: Prepare original baseline
         run: |
           git fetch --depth=1 origin 293174378d064a0cd3c086e8243cbdc7b63a72cf
@@ -93,13 +96,7 @@ jobs:
         run: |
           node --version
           npm --version
-          if test -f package-lock.json; then
-            npm ci --ignore-scripts --omit=dev --no-audit --no-fund
-          else
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-            npm ci --ignore-scripts --omit=dev --no-audit --no-fund
-          fi
+          npm ci --ignore-scripts --omit=dev --no-audit --no-fund
           npm ls --omit=dev --depth=0
-          node --input-type=module -e 'import fs from "node:fs"; const l=JSON.parse(fs.readFileSync("package-lock.json","utf8")); console.log("LOCKFILE_JSON:"+JSON.stringify(l));'
       - name: Audit production dependency tree
         run: npm audit --omit=dev --audit-level=high
