@@ -11,12 +11,20 @@
   const editEffectiveDuration = (date,time) => editingBooking && editingBooking.date===date && editingBooking.time.slice(0,5)===String(time).slice(0,5) && (editingBooking.stylist!=='Bank'||editingBooking.gender===editGender()) ? editDuration : bookingDuration(editingBooking?.stylist,editGender(),editDuration);
 
   const staffOptions=document.documentElement.dataset.staffOptions==='true';
-  const sindyServices=['ทำสีผม','ฟอกสีผม','ดัดผม','ยืดผม','บำรุงผม','แก้ไขสีผม'];
+  const sindyColorServices=['ทำสีผม','ฟอกสีผม','เติมโคนสีผม','ไฮไลต์ผม','แก้ไขสีผม'];
+  const sindyCareServices=['ยืดผม','ทำทรีตเมนต์'];
+  const sindyServices=[...sindyColorServices,...sindyCareServices];
+  function staffServiceOptions(staff){
+    const other=new Option('อื่น ๆ (ระบุ)','other');
+    if(staff!=='Sindy')return [new Option('เลือกบริการ',''),...oldServices.map(v=>new Option(v,v)),other];
+    const group=(label,values)=>{const g=document.createElement('optgroup');g.label=label;g.append(...values.map(v=>new Option(v,v)));return g;};
+    return [new Option('เลือกบริการ',''),group('งานสีผม',sindyColorServices),group('ยืดและบำรุงผม',sindyCareServices),other];
+  }
   const oldServices=['ตัดผมชาย','ตัดผมหญิง'];
   const bankService=g=>g==='male'?'ตัดผมชาย':g==='female'?'ตัดผมหญิง':'';
   let assistActive=false;
   let staffSelectionRequired=false;
-  window.adoreStaffOptions={enabled:staffOptions,sindyServices,oldServices,bankService,assistActive:()=>assistActive};
+  window.adoreStaffOptions={enabled:staffOptions,sindyServices,oldServices,staffServiceOptions,bankService,assistActive:()=>assistActive};
 
   function makeServicePicker(input, id) {
     if(staffOptions) return makeStaffPicker(input,id);
@@ -38,7 +46,7 @@
 
     input.before(select);
     input.maxLength = 200;
-    input.placeholder = 'ระบุบริการ เช่น ทำสี ดัดผม ยืดผม';
+    input.placeholder = 'ระบุบริการ เช่น ทำสี ยืดผม ทำทรีตเมนต์';
     input.setAttribute('aria-label', 'รายละเอียดบริการอื่น ๆ');
 
     let draft = '';
@@ -124,7 +132,7 @@
       legacy=editing?editingBooking:null;
       const value=reset?'':input.value;
       const labels=staff==='Sindy'?sindyServices:oldServices;
-      select.replaceChildren(new Option('เลือกบริการ',''),...labels.map(v=>new Option(v,v)),new Option('อื่น ๆ (ระบุ)','other'));
+      select.replaceChildren(...staffServiceOptions(staff));
       select.value=value?(labels.includes(value)?value:'other'):'';
       draft=select.value==='other'?value:'';
       input.value=value;render();
