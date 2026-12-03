@@ -98,7 +98,7 @@ jobs:
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          for file in integration/postgres-fixture.sql sql-review/pin-attempt-v1.sql sql-review/direct-special-v1.sql integration/postgres-checks.sql; do
+          for file in integration/postgres-fixture.sql sql-review/pin-attempt-v1.sql sql-review/direct-special-v1.sql sql-review/owner-sessions-v1.sql integration/postgres-checks.sql integration/owner-session-checks.sql; do
             docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$file"
           done
           # Separate database sessions contend for the same booking lock.

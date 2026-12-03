@@ -80,10 +80,6 @@ const managed = MANAGED_SESSIONS ? createManagedSessions({
 app.disable('x-powered-by');
 app.set('trust proxy', parseTrustedProxies(process.env.TRUSTED_PROXY_CIDRS || ''));
 
-app.use(express.json({
-  limit: '1mb'
-}));
-
 app.use((req, res, next) => {
   for (const [name, value] of Object.entries(securityHeaders(APP_URL.protocol === 'https:'))) res.setHeader(name, value);
 
@@ -101,6 +97,8 @@ app.use((req, res, next) => {
 
   next();
 });
+
+app.use(express.json({limit: '1mb'}));
 
 // Liveness only: no Supabase access, session renewal, or customer information.
 app.get('/health', (_req, res) => {
