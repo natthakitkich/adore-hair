@@ -320,13 +320,15 @@
     button.className = 'ghost';
     button.type = 'button';
     button.textContent = 'อุปกรณ์';
+    button.id = 'ownerDevicesBtn';
     logoutBtn.before(button);
     const dialog = document.createElement('dialog');
+    dialog.id = 'ownerDevicesDialog';
     dialog.setAttribute('aria-label','จัดการอุปกรณ์');
     const heading = document.createElement('h2'); heading.textContent = 'อุปกรณ์ที่เข้าสู่ระบบ';
     const list = document.createElement('div');
-    const all = document.createElement('button'); all.type = 'button'; all.textContent = 'ออกจากระบบทุกอุปกรณ์';
-    const close = document.createElement('button'); close.type = 'button'; close.textContent = 'ปิด';
+    const all = document.createElement('button'); all.type = 'button'; all.className = 'ghost'; all.textContent = 'ออกจากระบบทุกอุปกรณ์';
+    const close = document.createElement('button'); close.type = 'button'; close.className = 'ghost'; close.textContent = 'ปิด';
     close.onclick = () => dialog.close();
     dialog.append(heading,list,all,close);
     document.body.append(dialog);
@@ -334,11 +336,11 @@
       const data = await call('/owner/devices');
       list.replaceChildren();
       for (const device of data.devices) {
-        const row = document.createElement('div');
+        const row = document.createElement('div'); row.className = 'owner-device-row';
         const label = document.createElement('p');
         label.textContent = device.label + (device.current ? ' (อุปกรณ์นี้)' : '') + ' · หมดอายุ ' + new Date(device.expires_at).toLocaleString('th-TH');
         const revoke = document.createElement('button');
-        revoke.type = 'button'; revoke.textContent = 'ออกจากระบบ';
+        revoke.type = 'button'; revoke.className = 'ghost'; revoke.textContent = 'ออกจากระบบ';
         revoke.onclick = async () => {
           if (!window.confirm('ออกจากระบบอุปกรณ์นี้?')) return;
           revoke.disabled = true;

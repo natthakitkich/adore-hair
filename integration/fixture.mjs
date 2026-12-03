@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
 const minute = value => {
@@ -19,6 +20,7 @@ export async function startFixture() {
   const requests = [];
   let nextId = 2;
   let pinFailures = 0;
+  const sessions = new Map();
   const server = createServer(async (req,res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const name = url.pathname.replace('/rest/v1/','');
@@ -33,6 +35,16 @@ export async function startFixture() {
       for await (const c of req) chunks.push(c);
       const raw = Buffer.concat(chunks).toString();
       const body = raw ? JSON.parse(raw) : {};
+      if(name==='rpc/adore_owner_session_v1'){
+        const {p_action:a,p_key:k,p_label:label,p_id:id}=body;
+        if(a==='create'){sessions.set(k,{id:randomUUID(),label,issued_at:new Date().toISOString(),expires_at:new Date(Date.now()+30*86400000).toISOString()});return send({status:200});}
+        if(!sessions.has(k))return send({status:401});
+        if(a==='list')return send({status:200,devices:[...sessions].map(([key,v])=>({...v,current:key===k}))});
+        if(a==='logout')sessions.delete(k);
+        if(a==='revoke')for(const [key,v] of sessions)if(v.id===id)sessions.delete(key);
+        if(a==='revoke_all')sessions.clear();
+        return send({status:200});
+      }
       if(name==='rpc/adore_pin_attempt_v1'){
         requests[requests.length-1].pinClient=body.p_client;
         if(pinFailures>=5)return send({status:429,retry_after:900});

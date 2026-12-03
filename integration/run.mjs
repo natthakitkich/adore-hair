@@ -15,12 +15,12 @@ async function freePort(){
   const s=createServer();s.listen(0,'127.0.0.1');await once(s,'listening');
   const port=s.address().port;await new Promise(r=>s.close(r));return port;
 }
-async function startApp(cwd,pin=false,atomic=false,trusted=''){
+async function startApp(cwd,pin=false,atomic=false,trusted='',managed=false,verify=false){
   const fixture=await startFixture();
   const port=await freePort();
   const url='http://127.0.0.1:'+port;
   // Deliberately do not inherit any production credentials.
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{}),...(trusted?{TRUSTED_PROXY_CIDRS:trusted}:{})};
+  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{}),...(trusted?{TRUSTED_PROXY_CIDRS:trusted}:{}),...(managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(verify?{OWNER_DEVICE_VERIFY:'true'}:{})};
   const child=spawn(process.execPath,['server.js'],{cwd,env,stdio:['ignore','pipe','pipe']});
   let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
   const stop=async()=>{if(child.exitCode===null){child.kill();await once(child,'exit');}await fixture.close();};
@@ -189,6 +189,33 @@ await pinAndAPI(candidate,false);
 await pinAndAPI(candidate,true);
 const browser=await chromium.launch({headless:true});
 try{
+  const managedApp=await startApp(candidate,true,true,'',true,true);
+  try{
+    for(const size of [{width:1280,height:900},{width:390,height:844}]){
+      const context=await browser.newContext({viewport:size,timezoneId:'Asia/Bangkok',locale:'th-TH',reducedMotion:'reduce'});
+      await context.route('**/*',route=>new URL(route.request().url()).origin===managedApp.url?route.continue():route.abort());
+      const page=await context.newPage();
+      const errors=[];page.on('pageerror',e=>errors.push(e.message));
+      page.on('dialog',d=>d.accept());
+      try{
+        const response=await page.goto(managedApp.url);
+        assert.match(response.headers()['content-security-policy'],/script-src 'self';/);
+        assert.equal(response.headers()['x-frame-options'],'DENY');
+        await page.locator('#pin').fill(PIN);
+        await page.getByLabel('รหัสผ่านยืนยันอุปกรณ์').fill(PASSWORD);
+        await page.locator('#loginBtn').click();
+        await waitFor(page,'#loginOverlay','hidden');await settled(page);
+        await page.getByRole('button',{name:'อุปกรณ์',exact:true}).click();
+        await page.locator('#ownerDevicesDialog[open]').waitFor();
+        assert.match(await page.locator('#ownerDevicesDialog').textContent(),/อุปกรณ์นี้/);
+        await page.getByRole('button',{name:'ออกจากระบบทุกอุปกรณ์',exact:true}).click();
+        await waitFor(page,'#loginOverlay','visible');
+        assert.equal((await page.request.get(managedApp.url+'/bookings')).status(),401);
+        assert.deepEqual(errors,[]);
+        console.log('PASS managed login, device panel and global logout '+size.width);
+      }finally{await context.close();}
+    }
+  }finally{await managedApp.stop();}
   for(const size of [{width:1280,height:900},{width:390,height:844}]){
     const a=await startApp(baseline),b=await startApp(candidate,false,true);
     let pa,pb;

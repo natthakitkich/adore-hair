@@ -483,7 +483,7 @@ async function sendOwnerPage(res) {
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/special-hours.css"></head>'
+    '<link rel="stylesheet" href="/special-hours.css">' + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + '</head>'
   );
 
   html = html.replace(
