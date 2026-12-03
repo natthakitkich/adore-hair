@@ -215,9 +215,6 @@
     });
   }
 
-  function startTaken(rows,date,time,stylist,excludeId){
-    return rows.some(r=>r.date===date&&r.stylist===stylist&&String(r.id)!==String(excludeId)&&r.time.slice(0,5)===time.slice(0,5));
-  }
   function requireLogin() {
     loggedIn = false;
     loginOverlay.classList.remove('hidden');
@@ -277,19 +274,7 @@
       nextOptions.body = JSON.stringify(body);
     }
 
-    let response = await originalFetch(input, nextOptions);
-    // Only retry a definitive, pre-write conflict challenge. No retry on network failure.
-    if (staffPolicy && url.origin===location.origin && ['POST','PUT'].includes(method) &&
-        (/^\/bookings(?:\/[^/]+)?$/.test(url.pathname)||url.pathname==='/owner/special-bookings/direct'||url.pathname==='/owner/special-bookings') &&
-        response.status===409 && typeof nextOptions.body==='string') {
-      const challenge=await response.clone().json().catch(()=>({}));
-      if(challenge.code==='SINDY_OVERLAP_CONFIRM' && /^[a-f0-9]{32}$/.test(challenge.overlap_token||'')){
-        if(window.confirm('ช่วงนี้มีนัดของ Sindy อยู่แล้ว หากจัดสรรเวลาได้ ต้องการยืนยันรับคิวแทรกหรือไม่?')){
-          response=await originalFetch(input,{...nextOptions,body:JSON.stringify({...JSON.parse(nextOptions.body),overlap_token:challenge.overlap_token})});
-        } else return new Response(JSON.stringify({error:'ยังไม่ได้บันทึกคิว กรุณาเลือกเวลาอื่น'}),{status:409,headers:{'Content-Type':'application/json'}});
-      }
-    }
-
+    const response = await originalFetch(input, nextOptions);
     if (
       url.origin === location.origin &&
       response.status === 401
@@ -496,9 +481,7 @@
       option.textContent = time.slice(0, 5);
       const rows=[...bookings, ...pending];
       const conflict=blocked(rows,selectedDate,time,bookingDuration(selectedStylist,selectedGender()),selectedStylist);
-      const canOverride=staffPolicy&&selectedStylist==='Sindy'&&conflict&&!startTaken(rows,selectedDate,time,selectedStylist);
-      option.disabled=conflict&&!canOverride;
-      if(canOverride){option.dataset.overlap='true';option.textContent+=' · คิวแทรก';}
+      option.disabled=conflict;
 
       timeSelect.appendChild(option);
     }
@@ -509,7 +492,7 @@
     timeSelect.value =
       available.some(x => x.value === previous)
         ? previous
-        : (available.find(o=>!o.dataset.overlap)||available[0])?.value || '';
+        : available[0]?.value || '';
   };
 
   if(staffPolicy) bookingForm.addEventListener('change',e=>{
@@ -608,7 +591,7 @@
                  </div>`
               : ''
           }
-          ${staffPolicy && booking.sindy_overlap_confirmed===true ? '<div class="card-sub">รับคิวแทรกโดยยืนยันแล้ว</div>' : ''}
+          ${staffPolicy && booking.sindy_overlap_confirmed===true ? '<div class="card-sub">คิวซ้อนเดิม (ก่อนเปลี่ยนเงื่อนไข)</div>' : ''}
           <div class="card-actions">
             <button class="ghost manage-btn" type="button">
               จัดการ
@@ -674,9 +657,7 @@
         option.textContent = time.slice(0, 5);
         const unchanged=date===current.date&&time.slice(0,5)===current.time.slice(0,5)&&(current.stylist!=='Bank'||current.gender===editGender());
         const conflict=blocked(rows,date,time,editEffectiveDuration(date,time),current.stylist,current.id);
-        const canOverride=staffPolicy&&current.stylist==='Sindy'&&conflict&&!startTaken(rows,date,time,current.stylist,current.id);
-        option.disabled=staffPolicy&&unchanged?false:conflict&&!canOverride;
-        if(canOverride&&!unchanged){option.dataset.overlap='true';option.textContent+=' · คิวแทรก';}
+        option.disabled=staffPolicy&&unchanged?false:conflict;
 
         editTime.appendChild(option);
       }
