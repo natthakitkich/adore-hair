@@ -81,6 +81,7 @@ function bookingButton(item,staff,untimed=false) {
   const btn=element('button','tl-booking'+(untimed?' tl-untimed':''));
   btn.type='button';
   btn.dataset.staff=staff;
+  btn.dataset.bookingId=String(b.id);
   const range=item.start===null?'ไม่ทราบเวลา':clock(item.start)+(item.end===null?' · ไม่ทราบระยะเวลา':'–'+clock(item.end));
   btn.append(element('span','tl-book-time',range),element('strong','tl-book-name',b.name||'ไม่ระบุชื่อ'),element('span','tl-book-service',b.service||'ไม่ระบุบริการ'));
   if(b.is_special===true||b.sindy_overlap_confirmed===true)btn.append(element('span','tl-book-tag',[b.is_special===true?'คิวพิเศษ':'',b.sindy_overlap_confirmed===true?'คิวแทรก':''].filter(Boolean).join(' · ')));
@@ -93,6 +94,8 @@ function bookingButton(item,staff,untimed=false) {
   return btn;
 }
 function render() {
+  const previousScroll=panel.querySelector('.tl-scroll')?.scrollLeft||0;
+  const previousFocus=panel.contains(document.activeElement)?document.activeElement?.dataset?.bookingId:null;
   panel.replaceChildren();
   if(mode!=='timeline')return;
   if(status!=='ready'||!snapshot||snapshot.date!==selectedDate||!loginOverlay.classList.contains('hidden')){
@@ -106,14 +109,16 @@ function render() {
   const scroll=element('div','tl-scroll');
   scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','ตารางคิวตามเวลา เลื่อนแนวนอนได้');
   const grid=element('div','tl-grid');
-  grid.style.gridTemplateColumns='60px '+model.columns.map(c=>'minmax('+Math.max(150,c.lanes*124)+'px,1fr)').join(' ');
+  const widths=model.columns.map(c=>Math.max(150,c.lanes*124));
+  grid.style.gridTemplateColumns='60px '+widths.map(w=>'minmax('+w+'px,1fr)').join(' ');
+  grid.style.minWidth=(60+widths.reduce((a,b)=>a+b,0)+5*widths.length)+'px';
   grid.append(element('div','tl-axis-head','เวลา'));
   for(const col of model.columns){
     const title=element('div','tl-staff-head',String(col.name||'ไม่ระบุช่าง'));
     if(col.name==='Assist'&&!snapshot.assistActive)title.append(element('small','muted','พักรับคิวใหม่'));
     grid.append(title);
   }
-  const pixels=1.4;
+  const pixels=2;
   const height=(model.end-model.start)*pixels;
   const axis=element('div','tl-axis');axis.style.height=height+'px';
   for(let m=model.start;m<=model.end;m+=60){
@@ -143,13 +148,23 @@ function render() {
     for(const item of col.untimed)group.append(bookingButton(item,col.name,true));
     panel.append(group);
   }
+  scroll.scrollLeft=previousScroll;
+  if(previousFocus!==null&&previousFocus!==undefined){
+    const target=[...panel.querySelectorAll('[data-booking-id]')].find(node=>node.dataset.bookingId===previousFocus);
+    target?.focus({preventScroll:true});
+  }
 }
 document.addEventListener('adore:timeline-loading',event=>{
-  currentDate=event.detail.date;snapshot=null;status='loading';if(mode==='timeline')render();
+  currentDate=event.detail.date;
+  // Polling the same date must not destroy the current timeline or keyboard focus.
+  if(status==='ready'&&snapshot?.date===currentDate)return;
+  snapshot=null;status='loading';if(mode==='timeline')render();
 });
 document.addEventListener('adore:timeline-ready',event=>{
   if(event.detail.date!==selectedDate||event.detail.date!==currentDate)return;
-  snapshot={...event.detail,rows:event.detail.rows.slice()};status='ready';if(mode==='timeline')render();
+  const next={...event.detail,rows:event.detail.rows.slice()};
+  const unchanged=status==='ready'&&snapshot?.date===next.date&&snapshot.assistActive===next.assistActive&&JSON.stringify(snapshot.rows)===JSON.stringify(next.rows);
+  snapshot=next;status='ready';if(mode==='timeline'&&!unchanged)render();
 });
 document.addEventListener('adore:timeline-error',event=>{
   if(event.detail.date!==selectedDate)return;
