@@ -15,12 +15,12 @@ async function freePort(){
   const s=createServer();s.listen(0,'127.0.0.1');await once(s,'listening');
   const port=s.address().port;await new Promise(r=>s.close(r));return port;
 }
-async function startApp(cwd,pin=false,atomic=false,trusted='',managed=false,verify=false,audit=false,v3=false){
+async function startApp(cwd,pin=false,atomic=false,trusted='',managed=false,verify=false,audit=false,v3=false,staff=false){
   const fixture=await startFixture(v3);
   const port=await freePort();
   const url='http://127.0.0.1:'+port;
   // Deliberately do not inherit any production credentials.
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{}),...(trusted?{TRUSTED_PROXY_CIDRS:trusted}:{}),...(managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(verify?{OWNER_DEVICE_VERIFY:'true'}:{}),...(audit?{OWNER_BOOKING_AUDIT:'true'}:{}),...(v3?{OWNER_SCHEMA_V3:'true'}:{})};
+  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{}),...(trusted?{TRUSTED_PROXY_CIDRS:trusted}:{}),...(managed?{MANAGED_OWNER_SESSIONS:'true'}:{}),...(verify?{OWNER_DEVICE_VERIFY:'true'}:{}),...(audit?{OWNER_BOOKING_AUDIT:'true'}:{}),...(v3?{OWNER_SCHEMA_V3:'true'}:{}),...(staff?{OWNER_STAFF_POLICY:'true'}:{})};
   const child=spawn(process.execPath,['server.js'],{cwd,env,stdio:['ignore','pipe','pipe']});
   let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
   const stop=async()=>{if(child.exitCode===null){child.kill();await once(child,'exit');}await fixture.close();};
@@ -294,5 +294,49 @@ try{
       assert.ok(!app.fixture.requests.some(r=>/\/(online_requests|booking_legacy|public_closed_days|adore_owner_command|adore_command|adore_direct_special_v1)$/.test(r.path)));
       console.log('PASS v3 managed browser full CRUD, special, closure, logout with retired dependencies rejected '+size.width);
     }finally{await page?.context.close();await app.stop();}
+  }
+  // Explicit enabled-policy UX: same form, gender remains mandatory, extra-hours controls removed.
+  for(const size of [{width:390,height:844},{width:1280,height:900}]){
+    const app=await startApp(candidate,false,true,'',true,false,true,true,true);
+    let opened;
+    try{
+      opened=await openPage(browser,app,size,true);const page=opened.page;
+      assert.equal(await page.locator('#shDisclosure').isVisible(),false);
+      assert.equal(await page.locator('#manageClosedDaysBtn').isVisible(),true);
+      await page.locator('#time').selectOption('13:30:00');
+      await page.locator('#name').fill('Staff policy Bank');
+      await page.locator('label[for="g-female"]').click();
+      assert.equal(await page.locator('#time').inputValue(),'');
+      assert.equal(await page.locator('#name').inputValue(),'Staff policy Bank');
+      assert.equal(await page.locator('#time option[value="13:30:00"]').isDisabled(),true);
+      await page.locator('#time').selectOption('13:00:00');
+      await page.locator('#serviceChoice').selectOption('ตัดผมหญิง');
+      await page.locator('#bookingSubmitBtn').click();
+      await waitFor(page,'#list','Staff policy Bank');
+      assert.equal(app.fixture.bookings.find(r=>r.name==='Staff policy Bank').duration_minutes,120);
+      await page.locator('[data-tab="Sindy"]').click();
+      await page.locator('#time').selectOption('13:00:00');
+      await page.locator('#name').fill('Sindy original');
+      await page.locator('label[for="g-female"]').click();
+      await page.locator('#serviceChoice').selectOption('other');
+      await page.locator('#service').fill('ทำสี');
+      await page.locator('#bookingSubmitBtn').click();
+      await waitFor(page,'#list','Sindy original');
+      await page.locator('#time').selectOption('13:30:00');
+      await page.locator('#name').fill('Sindy overlap');
+      await page.locator('label[for="g-male"]').click();
+      await page.locator('#serviceChoice').selectOption('other');
+      await page.locator('#service').fill('บำรุงผม');
+      page.once('dialog',d=>d.dismiss());
+      await page.locator('#bookingSubmitBtn').click();
+      await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('ยังไม่ได้บันทึกคิว'));
+      assert.ok(!app.fixture.bookings.some(r=>r.name==='Sindy overlap'));
+      page.once('dialog',d=>d.accept());
+      await page.locator('#bookingSubmitBtn').click();
+      await waitFor(page,'#list','Sindy overlap');
+      assert.ok(app.fixture.bookings.find(r=>r.name==='Sindy overlap').sindy_overlap_confirmed);
+      assert.deepEqual(opened.errors,[]);
+      console.log('PASS enabled staff policy duration, preserve draft, Sindy confirmation, hidden special-hours controls '+size.width);
+    }finally{await opened?.context.close();await app.stop();}
   }
 }finally{await browser.close();}

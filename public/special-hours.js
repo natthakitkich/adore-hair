@@ -6,6 +6,9 @@
   const $ = id => document.getElementById(id);
   const STYLISTS = ['Bank', 'Sindy'];
   const SPECIAL_DURATION = 60;
+  const staffPolicy=document.documentElement.dataset.staffPolicy==='true';
+  const dur=(staff,gender)=>staffPolicy&&staff==='Bank'&&gender==='female'?120:60;
+  const specialDuration=()=>dur($('shSpecialStylist').value,$('shSpecialGender').value);
 
   const esc = value => String(value ?? '').replace(
     /[&<>"']/g,
@@ -82,6 +85,18 @@
   `;
 
   bookingForm.closest('.panel').before(panel);
+  if(staffPolicy){
+    // Remove the unused open/close controls from the everyday view.
+    // Keep the existing outside-hours booking function available in Settings.
+    panel.hidden=true;panel.style.display='none';
+    const settings=document.getElementById('ownerSettingsDialog');
+    const actions=document.getElementById('ownerSettingsActions');
+    const trigger=document.createElement('button');
+    trigger.type='button';trigger.className='ghost';trigger.textContent='เพิ่มคิวนอกเวลาปกติ';
+    trigger.id='ownerOutsideHoursBtn';
+    trigger.onclick=()=>{settings.close();openSpecialBooking();};
+    actions.append(trigger);document.getElementById('ownerSettingsBtn').hidden=false;
+  }
 
   /* =========================
      MODALS
@@ -473,16 +488,16 @@
 
     return overlaps(
       start,
-      SPECIAL_DURATION,
+      specialDuration(),
       toMinute(row.time),
-      Number(row.duration_minutes || 60)
+      staffPolicy && row.stylist==='Bank' && row.gender==='female' ? Math.max(120,Number(row.duration_minutes||60)) : Number(row.duration_minutes||60)
     );
   }
 
-  function ruleBlocks(rule, stylist, start) {
+  function ruleBlocks(rule, stylist, start, duration=60) {
     if (rule.kind !== 'closed' || rule.stylist !== stylist) return false;
 
-    return start >= Number(rule.start_min) && start < Number(rule.end_min);
+    return staffPolicy ? start<Number(rule.end_min)&&start+duration>Number(rule.start_min) : start>=Number(rule.start_min)&&start<Number(rule.end_min);
   }
 
   async function loadSpecialTimes() {
@@ -518,7 +533,7 @@
           row => rowConflicts(row, date, stylist, start)
         );
         const blocked = rules.some(
-          rule => ruleBlocks(rule, stylist, start)
+          rule => ruleBlocks(rule, stylist, start, specialDuration())
         );
 
         const option = new Option(
@@ -526,11 +541,14 @@
           time
         );
 
-        option.disabled = conflict || blocked;
+        const sameStart=rows.some(r=>r.date===date&&r.stylist===stylist&&toMinute(r.time)===start);
+        const canOverride=staffPolicy&&stylist==='Sindy'&&conflict&&!sameStart;
+        option.disabled = (conflict&&!canOverride) || blocked || (staffPolicy&&start+specialDuration()>1440);
+        if(canOverride){option.dataset.overlap='true';option.textContent=hh(start)+' · คิวแทรก';}
         option.dataset.blocked = blocked ? '1' : '0';
         $('shSpecialTime').add(option);
 
-        if (!conflict && !blocked) availableCount += 1;
+        if (!option.disabled) availableCount += 1;
       }
 
       const enabled = [...$('shSpecialTime').options].filter(
@@ -584,6 +602,7 @@
   $('shSpecialClose').onclick = () => closeModal('shSpecialOverlay');
   $('shSpecialStylist').onchange = loadSpecialTimes;
   $('shSpecialDate').onchange = loadSpecialTimes;
+  if(staffPolicy) $('shSpecialGender').onchange=async()=>{const previous=$('shSpecialTime').value;await loadSpecialTimes();if(previous&&$('shSpecialTime').value!==previous){$('shSpecialTime').value='';$('shSpecialError').textContent='กรุณาเลือกเวลาที่รองรับระยะเวลาบริการ';}};
 
   async function saveDirectSpecial(payload) {
     await post('/owner/special-bookings/direct', payload);
@@ -616,7 +635,7 @@
       gender: $('shSpecialGender').value,
       service,
       note: $('shSpecialNote').value.trim(),
-      duration_minutes: SPECIAL_DURATION,
+      duration_minutes: specialDuration(),
       override_block: false
     };
 
@@ -760,21 +779,21 @@
   const timeHint=document.createElement('p');
   timeHint.className='muted sh-time-hint';timeHint.setAttribute('role','status');
   timeSelect.after(timeHint);
-  function startClosed(data,stylist,time) {
+  function startClosed(data,stylist,time,duration=60) {
     const m=toMinute(time);
-    return data.shop_closed || data.rules.some(r=>r.kind==='closed' && r.stylist===stylist && m>=Number(r.start_min) && m<Number(r.end_min));
+    return data.shop_closed || data.rules.some(r=>r.kind==='closed' && r.stylist===stylist && (staffPolicy ? m<Number(r.end_min)&&m+duration>Number(r.start_min) : m>=Number(r.start_min)&&m<Number(r.end_min)));
   }
   const originalTimes=renderTimeOptions;
   renderTimeOptions=function(){
     const wanted=timeSelect.value;originalTimes();
     for(const opt of timeSelect.options){
       if(state.date!==selectedDate){opt.disabled=true;continue;}
-      if(startClosed(state,selectedStylist,opt.value)){
+      if(startClosed(state,selectedStylist,opt.value,dur(selectedStylist,document.querySelector('[name=gender]:checked')?.value))){
         opt.disabled=true;opt.textContent=opt.value.slice(0,5)+' · '+selectedStylist+' ปิดคิว';
       }
     }
     const available=[...timeSelect.options].filter(o=>!o.disabled);
-    timeSelect.value=available.find(o=>o.value===wanted)?.value || available[0]?.value || '';
+    timeSelect.value=available.find(o=>o.value===wanted)?.value || (available.find(o=>!o.dataset.overlap)||available[0])?.value || '';
     timeHint.textContent=state.date!==selectedDate?'กำลังตรวจสอบเวลาเปิด–ปิด หากโหลดไม่สำเร็จให้กดรีเฟรช':available.length?'เวลาที่ปิดคิวจะเลือกไม่ได้':'ไม่มีเวลาว่างสำหรับช่างคนนี้';
     timeSelect.disabled=state.date!==selectedDate || !timeSelect.value;
     bookingSubmitBtn.disabled=!timeSelect.value;
@@ -783,7 +802,7 @@
   renderBookingAvailability=function(){originalAvailability();if(state.date!==selectedDate || !timeSelect.value){timeSelect.disabled=true;bookingSubmitBtn.disabled=true;}};
   // Prevent a submit via Enter while rules are loading or a selected time was closed.
   bookingForm.addEventListener('submit',event=>{
-    if(state.date!==selectedDate || !timeSelect.value || startClosed(state,selectedStylist,timeSelect.value)){
+    if(state.date!==selectedDate || !timeSelect.value || startClosed(state,selectedStylist,timeSelect.value,dur(selectedStylist,document.querySelector('[name=gender]:checked')?.value))){
       event.preventDefault();event.stopImmediatePropagation();showToast('กรุณาเลือกเวลาที่เปิดรับคิว');
     }
   },true);
@@ -828,8 +847,8 @@
       if(version!==statusEditVersion || current!==editingBooking || editDate.value!==date)return;
       const wanted=editTime.value;
       for(const opt of editTime.options){
-        const unchanged=String(current.date).slice(0,10)===date && opt.value.slice(0,5)===current.time.slice(0,5);
-        if(!unchanged && startClosed(data,current.stylist,opt.value)){opt.disabled=true;opt.textContent=opt.value.slice(0,5)+' · ปิดคิว';}
+        const unchanged=String(current.date).slice(0,10)===date && opt.value.slice(0,5)===current.time.slice(0,5) && (!staffPolicy||current.stylist!=='Bank'||current.gender===document.querySelector('[name=editGender]:checked')?.value);
+        if(!unchanged && startClosed(data,current.stylist,opt.value,dur(current.stylist,document.querySelector('[name=editGender]:checked')?.value))){opt.disabled=true;opt.textContent=opt.value.slice(0,5)+' · ปิดคิว';}
       }
       const available=[...editTime.options].filter(o=>!o.disabled);
       editTime.value=available.find(o=>o.value===wanted)?.value||available[0]?.value||'';

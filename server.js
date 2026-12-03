@@ -30,6 +30,7 @@ const SESSION_SECRET = process.env.SESSION_SECRET || '';
 const MANAGED_SESSIONS = process.env.MANAGED_OWNER_SESSIONS === 'true';
 const BOOKING_AUDIT = process.env.OWNER_BOOKING_AUDIT === 'true';
 const SCHEMA_V3 = process.env.OWNER_SCHEMA_V3 === 'true';
+const STAFF_POLICY = SCHEMA_V3 && process.env.OWNER_STAFF_POLICY === 'true';
 const DEVICE_VERIFY = MANAGED_SESSIONS && PIN_MODE && process.env.OWNER_DEVICE_VERIFY === 'true';
 const MANAGED_SECONDS = 30 * 24 * 60 * 60;
 
@@ -293,6 +294,7 @@ const OWNER_ACTIONS = new Set([
 
 async function command(action, payload) {
   if (!OWNER_ACTIONS.has(action)) throw problem('คำสั่งไม่ถูกต้อง', 400);
+  if (STAFF_POLICY) return db(supabase.rpc('adore_owner_command_v4', { p_action: action, p: payload }));
   if (SCHEMA_V3) return db(supabase.rpc('adore_owner_command_v3', { p_action: action, p: payload }));
   return db(supabase.rpc('adore_owner_command', {
     p_action: action,
@@ -337,7 +339,8 @@ function bookingPayload(body) {
     gender: String(body.gender || ''),
     service: String(body.service || '').trim(),
     note: String(body.note || '').trim() || null,
-    duration_minutes: Number(body.duration_minutes ?? 60)
+    duration_minutes: Number(body.duration_minutes ?? 60),
+    ...(STAFF_POLICY && typeof body.overlap_token === 'string' && /^[a-f0-9]{32}$/.test(body.overlap_token) ? {overlap_token:body.overlap_token} : {})
   };
 
   if (
@@ -349,6 +352,7 @@ function bookingPayload(body) {
     payload.name.length > 100 ||
     payload.phone.length > 20 ||
     payload.service.length > 200 ||
+    (STAFF_POLICY && !payload.service) ||
     (payload.note || '').length > 2000 ||
     !Number.isInteger(payload.duration_minutes) ||
     payload.duration_minutes < 30 ||
@@ -501,7 +505,7 @@ async function sendOwnerPage(res) {
   );
 
   // Publish the login mode, never the PIN or password.
-  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '" data-managed-sessions="' + (MANAGED_SESSIONS ? 'true' : 'false') + '" data-device-verify="' + (DEVICE_VERIFY ? 'true' : 'false') + '" data-owner-schema-v3="' + (SCHEMA_V3 ? 'true' : 'false') + '">');
+  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '" data-managed-sessions="' + (MANAGED_SESSIONS ? 'true' : 'false') + '" data-device-verify="' + (DEVICE_VERIFY ? 'true' : 'false') + '" data-owner-schema-v3="' + (SCHEMA_V3 ? 'true' : 'false') + '" data-staff-policy="' + (STAFF_POLICY ? 'true' : 'false') + '">');
 
   html = html.replace(
     /<\/head\s*>/i,
@@ -686,6 +690,8 @@ app.post('/owner/special-bookings', owner, route(async (req, res) => {
 app.post('/owner/special-bookings/direct', owner, route(async (req, res) => {
   const payload = bookingPayload(req.body);
 
+  if (STAFF_POLICY) return res.status(201).json(await db(supabase.rpc('adore_owner_command_v4',{p_action:'direct_special_create',p:payload})));
+
   // Opt in only after the additive RPC has been installed and verified.
   // Never retry a potentially committed write through the legacy path.
   if (SCHEMA_V3) {
@@ -792,6 +798,9 @@ app.use((error, req, res, next) => {
   let status = error.status || 500;
   let message = error.message || 'เกิดข้อผิดพลาด';
 
+  if (STAFF_POLICY && error.code === 'P0409' && /^[a-f0-9]{32}$/.test(error.details || '')) {
+    return res.status(409).json({error:'ช่วงเวลานี้มีนัดของ Sindy อยู่แล้ว',code:'SINDY_OVERLAP_CONFIRM',overlap_token:error.details});
+  }
   if (error.code === 'P0001') {
     status = message === 'Shop closed' ? 403 : 409;
   } else if (
