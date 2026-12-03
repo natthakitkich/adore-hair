@@ -52,10 +52,12 @@ try {
   app=await start({managed:true,audit:true,v3:true});
   const login=await call(app,'/owner/login',{password:pin});assert.equal(login.status,200);
   const c=login.cookie.split(';')[0];
-  const p={date:'2032-04-17',time:'13:00:00',stylist:'Bank',gender:'male',name:'Synthetic cleanup API',phone:'',service:'Fixture',note:'',duration_minutes:60};
+  const p={date:'2032-04-17',time:'13:30:00',stylist:'Bank',gender:'male',name:'Synthetic cleanup API',phone:'',service:'Fixture',note:'',duration_minutes:60};
   const before=await call(app,'/owner/availability?date='+p.date,undefined,c);assert.equal(before.status,200);assert.deepEqual(before.body.pending,[]);
-  const b=await call(app,'/bookings',p,c);assert.equal(b.status,200);assert.ok(b.body.id);assert.ok(!Object.hasOwn(b.body,'online_request_id'));
-  const change=await fetch(app.url+'/bookings/'+b.body.id,{method:'PUT',headers:{Cookie:c,'Content-Type':'application/json'},body:JSON.stringify({...p,name:'Synthetic changed',time:'14:00:00'})});assert.equal(change.status,200);
+  const b=await call(app,'/bookings',p,c);assert.equal(b.status,200);assert.ok(b.body.id);assert.ok(!Object.hasOwn(b.body,'online_request_id'));assert.equal(b.body.time,'13:30:00');
+  for(const time of ['13:15:00','14:00:00','22:30:00'])assert.equal((await call(app,'/bookings',{...p,time},c)).status,409);
+  const last=await call(app,'/bookings',{...p,date:'2032-04-18',time:'22:00:00'},c);assert.equal(last.status,200);
+  const change=await fetch(app.url+'/bookings/'+b.body.id,{method:'PUT',headers:{Cookie:c,'Content-Type':'application/json'},body:JSON.stringify({...p,name:'Synthetic changed',time:'14:30:00'})});assert.equal(change.status,200);
   const sp=await call(app,'/owner/special-bookings/direct',{...p,time:'09:30:00'},c);assert.equal(sp.status,201);
   const conflict=await call(app,'/owner/special-bookings/direct',{...p,time:'09:45:00'},c);assert.equal(conflict.status,409);
   assert.deepEqual((await call(app,'/owner/requests',undefined,c)).body,[]);

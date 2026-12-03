@@ -75,7 +75,14 @@ async function openPage(browser,app,size,v3=false){
   return {context,page,errors};
 }
 async function exercise(page,fixture){
-  await page.locator('#time').selectOption('13:00:00');
+  const isV3=await page.evaluate(()=>document.documentElement.dataset.ownerSchemaV3==='true');
+  if(isV3){
+    const slots=await page.locator('#time option').evaluateAll(opts=>opts.map(o=>({value:o.value,disabled:o.disabled})));
+    assert.equal(slots.length,19);assert.equal(slots[0].value,'13:00:00');assert.equal(slots.at(-1).value,'22:00:00');
+    assert.equal(slots.find(o=>o.value==='13:30:00').disabled,false);
+    assert.equal(slots.find(o=>o.value==='14:30:00').disabled,true);
+  }
+  await page.locator('#time').selectOption(isV3?'13:30:00':'13:00:00');
   await page.locator('#name').fill('Fixture New');
   await page.locator('label[for="g-male"]').click();
   await page.locator('#serviceChoice').selectOption('ตัดผมชาย');
@@ -103,13 +110,18 @@ async function exercise(page,fixture){
   await page.locator('#toast').waitFor({state:'hidden',timeout:6000});
   console.log('PASS visible success toast, failed booking notice, automatic dismissal '+page.viewportSize().width);
   const row=fixture.bookings.find(r=>r.name==='Fixture New');
-  assert.ok(row);assert.equal(row.duration_minutes,60);assert.match(row.note,/ADORE_BOOKING_EXTRA_V1/);assert.match(row.note,/Fixture Chat/);assert.match(row.note,/"deposit":"yes"/);
+  assert.ok(row);assert.equal(row.time,isV3?'13:30:00':'13:00:00');assert.equal(row.duration_minutes,60);assert.match(row.note,/ADORE_BOOKING_EXTRA_V1/);assert.match(row.note,/Fixture Chat/);assert.match(row.note,/"deposit":"yes"/);
   const card=page.locator('.booking-card').filter({hasText:'Fixture New'});
+  if(isV3)assert.equal(await card.locator('.sh-daily-tag').count(),0,'half-hour regular booking mislabeled special');
   await card.locator('.toggle-detail').click();
   await card.locator('.manage-btn').click();
   await waitFor(page,'#editOverlay','visible');
   await waitFor(page,'#editTime','enabled');
   await page.waitForFunction(()=>!document.querySelector('#saveEdit').disabled && document.querySelector('#ownerEditChatName').value==='Fixture Chat');
+  if(isV3){
+    assert.equal(await page.locator('#editTime option').count(),19);
+    await page.locator('#editTime').selectOption('14:00:00');
+  }
   await page.locator('#editName').fill('Fixture Edited');
   await page.locator('#saveEdit').click();
   await waitFor(page,'#list','Fixture Edited');
@@ -226,7 +238,12 @@ try{
         await page.getByLabel('รหัสผ่านยืนยันอุปกรณ์').fill(PASSWORD);
         await page.locator('#loginBtn').click();
         await waitFor(page,'#loginOverlay','hidden');await settled(page);
+        assert.equal(await page.locator('#ownerDevicesBtn').isVisible(),false);
+        assert.equal(await page.locator('#ownerAuditBtn').isVisible(),false);
+        await page.locator('#ownerSettingsBtn').click();
+        await page.locator('#ownerSettingsDialog[open]').waitFor();
         await page.getByRole('button',{name:'ประวัติคิว',exact:true}).click();
+        assert.equal(await page.locator('#ownerSettingsDialog').evaluate(el=>el.open),false);
         await page.locator('#ownerAuditDialog[open]').waitFor();
         await page.waitForFunction(()=>document.querySelectorAll('#ownerAuditList article').length===50);
         assert.match(await page.locator('#ownerAuditList').textContent(),/แก้ไขคิว/);
@@ -234,6 +251,7 @@ try{
         await page.waitForFunction(()=>document.querySelectorAll('#ownerAuditList article').length===1);
         await page.locator('#ownerAuditDialog').getByRole('button',{name:'ปิด',exact:true}).click();
         console.log('PASS owner audit UI paging '+size.width);
+        await page.locator('#ownerSettingsBtn').click();
         await page.getByRole('button',{name:'อุปกรณ์',exact:true}).click();
         await page.locator('#ownerDevicesDialog[open]').waitFor();
         assert.match(await page.locator('#ownerDevicesDialog').textContent(),/อุปกรณ์นี้/);

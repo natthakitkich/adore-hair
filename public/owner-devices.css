@@ -11,4 +11,3 @@
 #ownerDevicesDialog .owner-device-row p{font-size:.85rem;margin:0;overflow-wrap:anywhere}
 #ownerDevicesDialog button{margin:4px;white-space:normal;font:inherit;font-size:.85rem}
 #ownerDevicesBtn{white-space:nowrap;padding:8px}
-@media(max-width:520px){html[data-managed-sessions="true"] .topbar{gap:6px;flex-wrap:wrap}html[data-managed-sessions="true"] .topbar .brand{flex:1 1 100%}}

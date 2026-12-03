@@ -794,7 +794,7 @@
     for(const card of [...listEl.querySelectorAll('.booking-card')]){
       const b=bookings.find(row=>String(row.id)===card.dataset.id);if(!b)continue;
       const m=toMinute(b.time);
-      const special=b.is_special===true || m<780 || m>1320 || m%60!==0;
+      const special=b.is_special===true || m<780 || m>1320 || m%(document.documentElement.dataset.ownerSchemaV3 === 'true' ? 30 : 60)!==0;
       if(special){
         card.classList.add('sh-special-appointment');
         const tag=document.createElement('span');tag.className='sh-daily-tag';tag.textContent='คิวพิเศษ';
