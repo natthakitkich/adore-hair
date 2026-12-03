@@ -1,4 +1,5 @@
 import { normalizeDeposit } from './lib/sindy-deposit.js';
+import { normalizeSearch, findSlots, addDays } from './lib/free-slots.js';
 import express from 'express';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -520,12 +521,12 @@ async function sendOwnerPage(res) {
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (DEPOSITS ? '<link rel="stylesheet" href="/sindy-deposit.css">' : '') + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '</head>'
+    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (STAFF_OPTIONS ? '<link rel="stylesheet" href="/free-slots.css">' : '') + (DEPOSITS ? '<link rel="stylesheet" href="/sindy-deposit.css">' : '') + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '</head>'
   );
 
   html = html.replace(
     /<\/body\s*>/i,
-    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + '</body>'
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + (STAFF_OPTIONS ? '<script src="/free-slots.js"></script>' : '') + '</body>'
   );
 
   res.setHeader('Cache-Control', 'no-store');
@@ -604,6 +605,36 @@ app.post('/owner/staff-settings', owner, route(async (req,res)=>{
   if(!STAFF_OPTIONS) throw problem('ไม่รองรับการตั้งค่านี้',404);
   if(typeof req.body.assist_active!=='boolean') throw problem('การตั้งค่าไม่ถูกต้อง');
   res.json(await db(supabase.rpc('adore_owner_command_v5',{p_action:'staff_settings_set',p:{assist_active:req.body.assist_active}})));
+}));
+
+// Owner-only availability search: bounded read-only queries, no customer details.
+app.get('/owner/free-slots', owner, route(async (req,res)=>{
+  res.setHeader('Cache-Control','private, no-store');
+  if(!STAFF_OPTIONS)throw problem('ยังไม่รองรับการค้นหาคิวว่าง',404);
+  const settings=await db(supabase.rpc('adore_owner_command_v5',{p_action:'staff_settings_get',p:{}}));
+  if(typeof settings?.assist_active!=='boolean')throw problem('ไม่สามารถตรวจสอบสถานะช่าง',503);
+  let search;
+  try{search=normalizeSearch(req.query,new Date(),settings.assist_active);}catch(e){throw problem(e.message,400);}
+  const from=addDays(search.start,-1),to=addDays(search.end,1);
+  async function readAll(table,columns,begin,end,staff,order){
+    const rows=[];
+    for(let offset=0;offset<10000;offset+=200){
+      let q=supabase.from(table).select(columns).gte('date',begin).lte('date',end);
+      if(staff)q=q.eq('stylist',staff);
+      for(const key of order)q=q.order(key,{ascending:true});
+      const page=await db(q.range(offset,offset+199));
+      if(!Array.isArray(page))throw Error('Invalid schedule response');
+      rows.push(...page);
+      if(page.length<200)return rows;
+    }
+    throw problem('ข้อมูลคิวมีจำนวนมาก กรุณาลดช่วงค้นหา',503);
+  }
+  const [bookings,closedDays,rules]=await Promise.all([
+    readAll('bookings','date,time,stylist,gender,duration_minutes',from,to,search.staff,['date','time','id']),
+    readAll('closed_days','date',search.start,search.end,null,['date']),
+    readAll('adore_special_hours','date,stylist,kind,start_min,end_min',from,to,search.staff,['date','id'])
+  ]);
+  res.json(findSlots(search,{bookings,closedDays,rules}));
 }));
 
 app.get('/owner/availability', owner, route(async (req, res) => {
