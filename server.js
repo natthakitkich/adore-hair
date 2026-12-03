@@ -341,8 +341,8 @@ function bookingPayload(body) {
     gender: String(body.gender || ''),
     service: String(body.service || '').trim(),
     note: String(body.note || '').trim() || null,
-    duration_minutes: Number(body.duration_minutes ?? 60),
-    ...(STAFF_POLICY && typeof body.overlap_token === 'string' && /^[a-f0-9]{32}$/.test(body.overlap_token) ? {overlap_token:body.overlap_token} : {})
+    // Never forward a client-supplied overlap token. V4/V5 RPC atomically rejects conflicts.
+    duration_minutes: Number(body.duration_minutes ?? 60)
   };
 
   if (STAFF_OPTIONS && payload.stylist==='Bank' && ['male','female'].includes(payload.gender)) payload.service=payload.gender==='male'?'ตัดผมชาย':'ตัดผมหญิง';
@@ -513,12 +513,12 @@ async function sendOwnerPage(res) {
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/special-hours.css">' + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '</head>'
+    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '</head>'
   );
 
   html = html.replace(
     /<\/body\s*>/i,
-    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script>' + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + '</body>'
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + '</body>'
   );
 
   res.setHeader('Cache-Control', 'no-store');
@@ -814,8 +814,8 @@ app.use((error, req, res, next) => {
   let status = error.status || 500;
   let message = error.message || 'เกิดข้อผิดพลาด';
 
-  if (STAFF_POLICY && error.code === 'P0409' && /^[a-f0-9]{32}$/.test(error.details || '')) {
-    return res.status(409).json({error:'ช่วงเวลานี้มีนัดของ Sindy อยู่แล้ว',code:'SINDY_OVERLAP_CONFIRM',overlap_token:error.details});
+  if (STAFF_POLICY && error.code === 'P0409') {
+    return res.status(409).json({error:'ช่วงเวลานี้ Sindy มีคิวแล้ว กรุณาเลือกเวลาอื่น',code:'BOOKING_CONFLICT'});
   }
   if (error.code === 'P0001') {
     status = message === 'Shop closed' ? 403 : 409;

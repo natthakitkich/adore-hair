@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="th" data-staff-options="true" data-staff-policy="true">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="../../public/style.css"><link rel="stylesheet" href="../../public/booking-timeline.css"></head>
+<body><main class="wrap"><section class="panel"><div id="loginOverlay" class="hidden"></div><div id="list"><div class="booking-card">Original list</div><article class="sh-daily-status">Special hours status</article></div></section></main><pre id="result">PENDING</pre>
+<script>
+let selectedDate='2026-12-03';
+let bookings=[];
+let edited=null;
+const loginOverlay=document.getElementById('loginOverlay');
+const formatDisplayDate=x=>x;
+function openEditModal(b){edited=b.id;}
+</script><script src="../../public/booking-timeline.js"></script>
+<script>
+try{
+ const check=(v,msg)=>{if(!v)throw Error(msg);};
+ const list=document.getElementById('list');
+ const panel=document.getElementById('bookingTimeline');
+ const buttons=document.querySelectorAll('.tl-toggle');
+ const event=(type,detail)=>document.dispatchEvent(new CustomEvent('adore:timeline-'+type,{detail}));
+ const b=(id,stylist,time,duration_minutes,extra={})=>({id,date:selectedDate,stylist,time,duration_minutes,name:'Test '+id,service:'Test service',...extra});
+ bookings=[b(1,'Bank','13:00',120),b(2,'Sindy','13:30',60),b(3,'Sindy','14:00',60,{sindy_overlap_confirmed:true}),b(4,'Assist','22:00',60)];
+ check(panel.hidden&&buttons[0].getAttribute('aria-pressed')==='true','Default list');
+ event('loading',{date:selectedDate});event('ready',{date:selectedDate,rows:bookings,assistActive:false});
+ buttons[1].click();
+ check(!panel.hidden&&getComputedStyle(list.querySelector('.booking-card')).display==='none','Switch to timeline');
+ check(getComputedStyle(list.querySelector('.sh-daily-status')).display!=='none','Preserve special hours status');
+ check(panel.querySelectorAll('.tl-booking').length===4,'Preserve every booking');
+ check(panel.textContent.includes('พักรับคิวใหม่')&&panel.textContent.includes('คิวซ้อนเดิม'),'Historical Assist and Sindy');
+ const overlap=panel.querySelectorAll('[data-staff=Sindy]');
+ check(overlap[0].getBoundingClientRect().right<=overlap[1].getBoundingClientRect().left+1,'Separate overlap lanes');
+ const old=panel.querySelector('[data-booking-id="2"]');old.click();check(edited===2,'Open existing edit modal');
+ const scroll=panel.querySelector('.tl-scroll');scroll.scrollLeft=50;old.focus();
+ event('loading',{date:selectedDate});event('ready',{date:selectedDate,rows:bookings,assistActive:false});
+ check(panel.querySelector('[data-booking-id="2"]')===old,'Same-day polling preserves DOM');
+ check(document.activeElement===old,'Polling preserves focus');
+ check(document.documentElement.scrollWidth<=innerWidth+1,'No page-wide horizontal overflow');
+ selectedDate='2026-12-04';event('loading',{date:selectedDate});
+ check(panel.querySelectorAll('.tl-booking').length===0,'Hide prior day while loading');
+ event('ready',{date:'2026-12-03',rows:bookings,assistActive:false});
+ check(panel.querySelectorAll('.tl-booking').length===0,'Ignore stale response');
+ bookings=[];event('ready',{date:selectedDate,rows:bookings,assistActive:false});
+ check(panel.querySelectorAll('.tl-staff-head').length===2,'Hide paused Assist without bookings');
+ check(panel.textContent.includes('ไม่มีคิว'),'Empty day');
+ document.dispatchEvent(new Event('adore:login-required'));
+ check(panel.hidden&&panel.querySelectorAll('.tl-booking').length===0,'Clear timeline on logout');
+ check(getComputedStyle(list.querySelector('.booking-card')).display!=='none','Return to list');
+ document.getElementById('result').textContent='V6_BROWSER_PASS';
+}catch(e){document.getElementById('result').textContent='V6_BROWSER_FAIL: '+e.message;}
+</script></body></html>
