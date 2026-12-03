@@ -150,7 +150,7 @@
               class="hidden"
               maxlength="200"
               aria-label="รายละเอียดบริการอื่น ๆ"
-              placeholder="ระบุบริการ เช่น ทำสี ดัดผม ยืดผม"
+              placeholder="ระบุบริการ เช่น ทำสี ยืดผม ทำทรีตเมนต์"
             >
 
             <label class="field-label" for="shSpecialNote">หมายเหตุ</label>
@@ -482,7 +482,7 @@
     if(!display){display=document.createElement('div');display.id='shSpecialAutoService';display.className='staff-service-display';display.setAttribute('role','status');sel.before(display);}
     const auto=staff==='Bank',value=reset?'':sel.value;
     const labels=staff==='Sindy'?staffOptions.sindyServices:staffOptions.oldServices;
-    sel.replaceChildren(new Option('เลือกบริการ',''),...labels.map(v=>new Option(v,v)),new Option('อื่น ๆ (ระบุ)','other'));
+    sel.replaceChildren(...staffOptions.staffServiceOptions(staff));
     sel.value=labels.includes(value)||value==='other'?value:'';
     sel.hidden=auto;sel.style.display=auto?'none':'';sel.required=!auto;
     display.hidden=!auto;display.textContent=staffOptions.bankService(g)||'เลือกเพศเพื่อระบุบริการอัตโนมัติ';

@@ -1,3 +1,4 @@
+import { normalizeDeposit } from './lib/sindy-deposit.js';
 import express from 'express';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -290,11 +291,13 @@ async function db(query) {
 
 const OWNER_ACTIONS = new Set([
   'booking_create', 'booking_update', 'booking_delete', 'close', 'open',
-  'hours_list', 'hours_preview', 'hours_add', 'hours_delete', 'special_booking_create'
+  'hours_list', 'hours_preview', 'hours_add', 'hours_delete', 'special_booking_create', 'direct_special_create'
 ]);
 
+const DEPOSITS = STAFF_OPTIONS && process.env.SINDY_DEPOSITS === 'true';
 async function command(action, payload) {
   if (!OWNER_ACTIONS.has(action)) throw problem('คำสั่งไม่ถูกต้อง', 400);
+  if (DEPOSITS) return db(supabase.rpc('adore_owner_command_v7',{p_action:action,p:payload}));
   if (STAFF_OPTIONS) return db(supabase.rpc('adore_owner_command_v5', {p_action:action,p:payload}));
   if (STAFF_POLICY) return db(supabase.rpc('adore_owner_command_v4', { p_action: action, p: payload }));
   if (SCHEMA_V3) return db(supabase.rpc('adore_owner_command_v3', { p_action: action, p: payload }));
@@ -366,6 +369,10 @@ function bookingPayload(body) {
     throw problem('กรุณาตรวจสอบข้อมูลการจอง');
   }
 
+  if (body.deposit !== undefined) {
+    if (!DEPOSITS) throw problem('ระบบมัดจำยังไม่เปิดใช้งาน', 400);
+    payload.deposit=normalizeDeposit(body.deposit,payload.stylist);
+  }
   return payload;
 }
 
@@ -509,16 +516,16 @@ async function sendOwnerPage(res) {
   );
 
   // Publish the login mode, never the PIN or password.
-  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '" data-managed-sessions="' + (MANAGED_SESSIONS ? 'true' : 'false') + '" data-device-verify="' + (DEVICE_VERIFY ? 'true' : 'false') + '" data-owner-schema-v3="' + (SCHEMA_V3 ? 'true' : 'false') + '" data-staff-policy="' + (STAFF_POLICY ? 'true' : 'false') + '" data-staff-options="' + (STAFF_OPTIONS ? 'true' : 'false') + '">');
+  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '" data-managed-sessions="' + (MANAGED_SESSIONS ? 'true' : 'false') + '" data-device-verify="' + (DEVICE_VERIFY ? 'true' : 'false') + '" data-owner-schema-v3="' + (SCHEMA_V3 ? 'true' : 'false') + '" data-staff-policy="' + (STAFF_POLICY ? 'true' : 'false') + '" data-staff-options="' + (STAFF_OPTIONS ? 'true' : 'false') + '" data-sindy-deposits="' + (DEPOSITS ? 'true' : 'false') + '">');
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '</head>'
+    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (DEPOSITS ? '<link rel="stylesheet" href="/sindy-deposit.css">' : '') + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '</head>'
   );
 
   html = html.replace(
     /<\/body\s*>/i,
-    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + '</body>'
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + '</body>'
   );
 
   res.setHeader('Cache-Control', 'no-store');
@@ -606,7 +613,10 @@ app.get('/owner/availability', owner, route(async (req, res) => {
   if (SCHEMA_V3) {
     const bookings = await db(supabase.from('bookings').select('*').eq('date', date).order('time', {ascending:true}));
     const settings=STAFF_OPTIONS ? await db(supabase.rpc('adore_owner_command_v5',{p_action:'staff_settings_get',p:{}})) : null;
-    return res.json({bookings:bookings || [],pending:[],...(settings?{staff_settings:settings}:{})});
+    const deposits=DEPOSITS ? await db(supabase.rpc('adore_owner_command_v7',{p_action:'deposit_list',p:{date}})) : [];
+    const byId=new Map((deposits||[]).map(d=>[String(d.booking_id),d]));
+    const rows=(bookings||[]).map(b=>byId.has(String(b.id))?{...b,deposit:byId.get(String(b.id))}:b);
+    return res.json({bookings:rows,pending:[],...(settings?{staff_settings:settings}:{})});
   }
   const [bookings, pending] = await Promise.all([
     db(supabase.from('bookings')
@@ -631,6 +641,15 @@ app.get('/calendar-days', owner, route(async (req, res) => {
   }
 
   res.json(result);
+}));
+
+app.get('/owner/deposits/:id/slip', owner, route(async (req,res)=>{
+  if(!DEPOSITS || !/^\d{1,19}$/.test(req.params.id)) throw problem('ไม่พบสลิป',404);
+  const data=await db(supabase.rpc('adore_owner_command_v7',{p_action:'deposit_slip',p:{id:req.params.id}}));
+  if(!data?.jpeg)throw problem('ไม่พบสลิป',404);
+  res.setHeader('Cache-Control','private, no-store');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.type('image/jpeg').send(Buffer.from(data.jpeg,'base64'));
 }));
 
 app.post('/bookings', owner, route(async (req, res) => {
@@ -705,6 +724,7 @@ app.post('/owner/special-bookings', owner, route(async (req, res) => {
 app.post('/owner/special-bookings/direct', owner, route(async (req, res) => {
   const payload = bookingPayload(req.body);
 
+  if (DEPOSITS) return res.status(201).json(await command('direct_special_create',payload));
   if (STAFF_OPTIONS) return res.status(201).json(await db(supabase.rpc('adore_owner_command_v5',{p_action:'direct_special_create',p:payload})));
   if (STAFF_POLICY) return res.status(201).json(await db(supabase.rpc('adore_owner_command_v4',{p_action:'direct_special_create',p:payload})));
 

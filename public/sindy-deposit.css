@@ -1,0 +1,14 @@
+/* V7: only shown for Sindy; use existing Soft Glass design tokens. */
+body:has(#bookingForm) .deposit-panel {display:grid; gap:10px; min-inline-size:0; margin:0; padding:14px; border:1px solid var(--sg-line); border-radius:18px; background:var(--sg-field);}
+body:has(#bookingForm) .deposit-panel[hidden],body:has(#bookingForm) .deposit-panel [hidden]{display:none!important;}
+.deposit-panel legend{padding:0 6px;font-weight:600;font-size:14px;}
+.deposit-panel label{display:block;font-size:13px;font-weight:600;margin-bottom:5px;}
+.deposit-panel small{display:block;font-size:12px;margin-top:4px;}
+.deposit-panel .deposit-message{font-size:12px;color:var(--sg-muted);overflow-wrap:anywhere;}
+.deposit-panel .deposit-message:empty{display:none;}
+.deposit-view{font-size:14px;font-weight:600;color:var(--sg-link);}
+.deposit-tag{font-size:12px;font-weight:600;color:var(--sg-muted);margin-top:5px;overflow-wrap:anywhere;}
+.deposit-tag[data-status=paid]{color:var(--sg-low-text);}
+.deposit-tag[data-status=pending]{color:var(--sg-mid-text);}
+body:has(#bookingForm) .deposit-panel input[type=file]{font-size:13px;padding:8px;min-width:0;}
+.deposit-panel input[type=file]::file-selector-button{border:1px solid var(--sg-line);background:var(--sg-active);color:var(--sg-text);border-radius:9px;padding:6px 8px;margin-right:6px;font:inherit;}
