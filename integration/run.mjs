@@ -127,7 +127,7 @@ async function exercise(page,fixture){
   assert.equal(fixture.bookings.length,2);
   await page.locator('#logoutBtn').click();
   await waitFor(page,'#loginOverlay','visible');
-  assert.equal((await page.request.get('/bookings')).status(),401);
+  assert.equal((await page.request.get(new URL('/bookings',page.url()).href)).status(),401);
 }
 async function pinAndAPI(cwd){
   const app=await startApp(cwd,true);
