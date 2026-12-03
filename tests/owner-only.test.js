@@ -79,3 +79,14 @@ test('availability combines date-scoped bookings and minimal historical pending 
   assert.doesNotMatch(read('public/special-hours.js'), /\/owner\/requests/);
   assert.match(server, /app\.get\('\/owner\/requests', owner/);
 });
+
+test('owner RPC command dispatch is allowlisted', () => {
+  assert.match(server, /if \(!OWNER_ACTIONS\.has\(action\)\) throw problem/);
+  const actions = server.slice(server.indexOf('const OWNER_ACTIONS'), server.indexOf('async function command'));
+  for (const action of ['booking_create','booking_update','booking_delete','close','open','hours_list','hours_preview','hours_add','hours_delete','special_booking_create']) {
+    assert.ok(actions.includes("'" + action + "'"), action);
+  }
+  for (const retired of ['request','slots','approve','reject','public_close','public_open']) {
+    assert.ok(!actions.includes("'" + retired + "'"), retired);
+  }
+});

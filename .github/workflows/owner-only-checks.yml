@@ -79,6 +79,5 @@ jobs:
           wait "$pid_a"
           wait "$pid_b"
           cat "$RUNNER_TEMP/direct-a.txt" "$RUNNER_TEMP/direct-b.txt"
-          test "$(cat "$RUNNER_TEMP/direct-a.txt" "$RUNNER_TEMP/direct-b.txt" | grep -E '^(201|409)
- | sort | paste -sd,)" = "201,409"
+          test "$(cat "$RUNNER_TEMP/direct-a.txt" "$RUNNER_TEMP/direct-b.txt" | grep -xE '201|409' | sort | paste -sd, -)" = "201,409"
           echo "PASS SQL permissions, durable limits, expiry, and concurrent direct special conflicts"

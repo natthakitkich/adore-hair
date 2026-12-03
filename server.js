@@ -257,7 +257,13 @@ async function db(query) {
   return data;
 }
 
+const OWNER_ACTIONS = new Set([
+  'booking_create', 'booking_update', 'booking_delete', 'close', 'open',
+  'hours_list', 'hours_preview', 'hours_add', 'hours_delete', 'special_booking_create'
+]);
+
 async function command(action, payload) {
+  if (!OWNER_ACTIONS.has(action)) throw problem('คำสั่งไม่ถูกต้อง', 400);
   return db(supabase.rpc('adore_owner_command', {
     p_action: action,
     p: payload
