@@ -566,10 +566,7 @@
           time
         );
 
-        const sameStart=rows.some(r=>r.date===date&&r.stylist===stylist&&toMinute(r.time)===start);
-        const canOverride=staffPolicy&&stylist==='Sindy'&&conflict&&!sameStart;
-        option.disabled = (conflict&&!canOverride) || blocked || (staffPolicy&&start+specialDuration()>1440);
-        if(canOverride){option.dataset.overlap='true';option.textContent=hh(start)+' · คิวแทรก';}
+        option.disabled = conflict || blocked || (staffPolicy&&start+specialDuration()>1440);
         option.dataset.blocked = blocked ? '1' : '0';
         $('shSpecialTime').add(option);
 
@@ -820,7 +817,7 @@
       }
     }
     const available=[...timeSelect.options].filter(o=>!o.disabled);
-    timeSelect.value=available.find(o=>o.value===wanted)?.value || (available.find(o=>!o.dataset.overlap)||available[0])?.value || '';
+    timeSelect.value=available.find(o=>o.value===wanted)?.value || available[0]?.value || '';
     timeHint.textContent=state.date!==selectedDate?'กำลังตรวจสอบเวลาเปิด–ปิด หากโหลดไม่สำเร็จให้กดรีเฟรช':available.length?'เวลาที่ปิดคิวจะเลือกไม่ได้':'ไม่มีเวลาว่างสำหรับช่างคนนี้';
     timeSelect.disabled=state.date!==selectedDate || !timeSelect.value;
     bookingSubmitBtn.disabled=!timeSelect.value;
