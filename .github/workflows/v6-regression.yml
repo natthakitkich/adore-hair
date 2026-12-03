@@ -33,3 +33,16 @@ jobs:
             "${browser}" --headless --no-sandbox --disable-gpu --window-size="$size" --dump-dom "file://$PWD/test/fixtures/v6-timeline-smoke.html" > /tmp/v6-smoke.html
             grep -F '<pre id="result">V6_BROWSER_PASS</pre>' /tmp/v6-smoke.html || { grep '<pre id="result">' /tmp/v6-smoke.html; exit 1; }
           done
+      - name: Mobile controls regression (light and dark)
+        shell: bash
+        run: |
+          set -euo pipefail
+          browser=$(command -v google-chrome || command -v chromium)
+          for size in 360,780 390,844 1280,900; do
+            for scheme in light dark; do
+              flags=()
+              if [ "$scheme" = dark ]; then flags+=(--force-dark-mode); fi
+              "${browser}" --headless --no-sandbox --disable-gpu "${flags[@]}" --window-size="$size" --dump-dom "file://$PWD/test/fixtures/v61-mobile-controls.html" > /tmp/v61-ui.html
+              grep -F '<pre id="result">V61_UI_PASS</pre>' /tmp/v61-ui.html || { grep '<pre id="result">' /tmp/v61-ui.html; exit 1; }
+            done
+          done
