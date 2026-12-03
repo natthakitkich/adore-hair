@@ -479,6 +479,26 @@ app.get('/bookings', owner, route(async (req, res) => {
   res.json(await db(query) || []);
 }));
 
+// Owner-only availability: bundle the selected day's bookings and historical
+// reservations in one HTTP response. The old read-only API remains compatible.
+app.get('/owner/availability', owner, route(async (req, res) => {
+  const date = req.query.date;
+  if (!validDate(date)) throw problem('วันที่ไม่ถูกต้อง');
+
+  const [bookings, pending] = await Promise.all([
+    db(supabase.from('bookings')
+      .select('*')
+      .eq('date', date)
+      .order('time', { ascending: true })),
+    db(supabase.from('online_requests')
+      .select('id,date,time,stylist,duration_minutes')
+      .eq('status', 'pending')
+      .eq('date', date))
+  ]);
+
+  res.json({ bookings: bookings || [], pending: pending || [] });
+}));
+
 app.get('/calendar-days', owner, route(async (req, res) => {
   const result = {};
 

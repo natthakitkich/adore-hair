@@ -36,7 +36,7 @@ test('server-side authentication and booking compatibility remain present', () =
   assert.ok(server.includes("'HttpOnly'"));
   assert.ok(owner.includes("call('/owner/login'"));
   assert.ok(owner.includes("call('/owner/session'"));
-  assert.ok(owner.includes("call('/owner/requests'"));
+  assert.match(owner, /\/owner\/availability\?date=/);
 });
 
 test('retired duplicate owner implementations are absent', () => {
@@ -59,6 +59,23 @@ test('owner requests use an explicit helper instead of replacing native fetch', 
 test('historical booking compatibility and retired route protections remain', () => {
   assert.match(server, /supabase\.from\('online_requests'\)/);
   assert.match(server, /pendingConflict/);
-  assert.match(owner, /call\('\/owner\/requests'\)/);
+  assert.match(owner, /\/owner\/availability\?date=/);
   assert.doesNotMatch(server, /href="\/online\.css"/);
+});
+
+test('availability combines date-scoped bookings and minimal historical pending slots', () => {
+  const endpoint = server.slice(server.indexOf("app.get('/owner/availability'"), server.indexOf("app.get('/calendar-days'"));
+  assert.match(endpoint, /owner, route/);
+  assert.match(endpoint, /validDate\(date\)/);
+  assert.match(endpoint, /from\('bookings'\)/);
+  assert.match(endpoint, /from\('online_requests'\)/);
+  assert.match(endpoint, /select\('id,date,time,stylist,duration_minutes'\)/);
+  assert.equal((endpoint.match(/\.eq\('date', date\)/g) || []).length, 2);
+  assert.match(endpoint, /res\.json\(\{ bookings: bookings \|\| \[\], pending: pending \|\| \[\] \}\)/);
+  assert.match(owner, /\[\.\.\.bookings, \.\.\.pending\]/);
+  assert.match(owner, /\[\.\.\.data\.bookings, \.\.\.data\.pending\]/);
+  assert.match(read('public/special-hours.js'), /\[\.\.\.availability\.bookings, \.\.\.availability\.pending\]/);
+  assert.doesNotMatch(owner, /\/owner\/requests/);
+  assert.doesNotMatch(read('public/special-hours.js'), /\/owner\/requests/);
+  assert.match(server, /app\.get\('\/owner\/requests', owner/);
 });

@@ -134,7 +134,7 @@
     const start = minutes(time);
     const end = start + duration;
 
-    return [...rows, ...pending].some(row => {
+    return rows.some(row => {
       if (row.date !== date || row.stylist !== stylist) {
         return false;
       }
@@ -256,12 +256,6 @@
     loginOverlay.classList.add('hidden');
 
     await init();
-
-    try {
-      await loadRequests();
-    } catch (error) {
-      console.warn('โหลดคำขอเดิมไม่สำเร็จ:', error.message);
-    }
   }
 
   loginBtn.onclick = async () => {
@@ -318,7 +312,7 @@
       option.value = time;
       option.textContent = time.slice(0, 5);
       option.disabled = blocked(
-        bookings,
+        [...bookings, ...pending],
         selectedDate,
         time,
         CREATE_DURATION,
@@ -342,8 +336,8 @@
     const date = selectedDate;
 
     try {
-      const rows = await call(
-        `/bookings?date=${encodeURIComponent(date)}`
+      const data = await call(
+        `/owner/availability?date=${encodeURIComponent(date)}`
       );
 
       if (
@@ -353,7 +347,8 @@
         return;
       }
 
-      bookings = rows;
+      bookings = data.bookings;
+      pending = data.pending;
       renderSummary();
       renderTimeOptions();
       renderTable();
@@ -461,9 +456,10 @@
     $('saveEdit').disabled = true;
 
     try {
-      const rows = await call(
-        `/bookings?date=${encodeURIComponent(date)}`
+      const data = await call(
+        `/owner/availability?date=${encodeURIComponent(date)}`
       );
+      const rows = [...data.bookings, ...data.pending];
 
       if (
         version !== editVersion ||
@@ -587,28 +583,20 @@
     });
   };
 
-  async function loadRequests() {
-    pending = await call('/owner/requests');
-    renderTimeOptions();
-  }
-
   async function refresh() {
     if (!loggedIn || polling || document.hidden) return;
 
     polling = true;
 
     try {
-      const tasks = [loadRequests()];
+      // Never replace the booking cards while an edit dialog is open.
+      if (!editOverlay.classList.contains('hidden')) return;
 
-      if (editOverlay.classList.contains('hidden')) {
-        tasks.push(
-          loadBookings(),
-          loadCalendar(),
-          loadClosedDays()
-        );
-      }
-
-      const results = await Promise.allSettled(tasks);
+      const results = await Promise.allSettled([
+        loadBookings(),
+        loadCalendar(),
+        loadClosedDays()
+      ]);
 
       for (const result of results) {
         if (result.status === 'rejected') {
