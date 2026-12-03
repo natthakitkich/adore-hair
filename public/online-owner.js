@@ -522,6 +522,7 @@
   loadBookings = async function () {
     const version = ++loadVersion;
     const date = selectedDate;
+    document.dispatchEvent(new CustomEvent('adore:timeline-loading',{detail:{date}}));
 
     try {
       const data = await call(
@@ -545,7 +546,9 @@
       renderTimeOptions();
       renderTable();
       renderBookingAvailability();
+      document.dispatchEvent(new CustomEvent('adore:timeline-ready',{detail:{date,rows:bookings,assistActive}}));
     } catch (error) {
+      if(version===loadVersion&&date===selectedDate)document.dispatchEvent(new CustomEvent('adore:timeline-error',{detail:{date}}));
       showToast(error.message);
     }
   };
