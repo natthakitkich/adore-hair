@@ -1,0 +1,43 @@
+/* V7.3 — compact calendar action and accessible owner-only slot finder. */
+body:has(#bookingForm) .calendar-manage-row.free-slots-actions {
+ display:flex; flex-wrap:wrap; justify-content:center; gap:8px;
+}
+body:has(#bookingForm) .free-slots-actions > button {
+ width:auto; min-width:0; padding:9px 14px; min-height:44px; white-space:nowrap;
+}
+body:has(#bookingForm) .free-slots-open { color:var(--sg-link); background:var(--sg-field); }
+body:has(#bookingForm) #freeSlotsDialog {
+ box-sizing:border-box; width:min(92vw,570px); max-width:calc(100vw - 24px);
+ max-height:85vh; max-height:85dvh; margin:auto; padding:0;
+ border:1px solid var(--sg-line); border-radius:24px;
+ background:var(--sg-solid); color:var(--sg-text);
+ box-shadow:var(--sg-shadow); overflow:hidden;
+}
+#freeSlotsDialog:not([open]) {display:none;}
+#freeSlotsDialog[open] {display:flex; flex-direction:column;}
+#freeSlotsDialog::backdrop {background:rgba(0,0,0,.45);}
+#freeSlotsDialog [hidden] {display:none!important;}
+#freeSlotsDialog .fs-header {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 20px 14px;border-bottom:1px solid var(--sg-line);}
+#freeSlotsDialog h2 {font-size:19px;line-height:1.4;margin:0;color:var(--sg-text);}
+#freeSlotsDialog .fs-header p {font-size:13px;line-height:1.6;margin:4px 0 0;color:var(--sg-muted);}
+#freeSlotsDialog #fsClose {flex:0 0 44px;width:44px;padding:0;min-height:44px;font-size:24px;color:var(--sg-text);}
+#freeSlotsDialog .fs-scroll {padding:16px 20px 20px;overflow:auto;overscroll-behavior:contain;min-height:0;min-width:0;}
+#freeSlotsDialog .fs-filters {display:grid;gap:12px;}
+#freeSlotsDialog .fs-group {display:grid;gap:6px;min-width:0;}
+#freeSlotsDialog .fs-label {color:var(--sg-text);font-size:13px;font-weight:600;line-height:1.5;margin:0;}
+#freeSlotsDialog .fs-segments {display:flex;gap:4px;padding:4px;background:var(--sg-track);border:1px solid var(--sg-line);border-radius:15px;min-width:0;}
+body:has(#bookingForm) #freeSlotsDialog .fs-segments button {flex:1 1 0;min-width:0;width:auto;min-height:44px;padding:8px 4px;color:var(--sg-muted);background:transparent;border:1px solid transparent;border-radius:11px;box-shadow:none;font-size:13px;}
+body:has(#bookingForm) #freeSlotsDialog .fs-segments button[aria-pressed=true] {color:var(--sg-text);background:var(--sg-active);border-color:var(--sg-line);box-shadow:var(--sg-small-shadow);}
+body:has(#bookingForm) #freeSlotsDialog #fsStart {box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:44px;-webkit-appearance:none;appearance:none;color:var(--sg-text);background:var(--sg-field);}
+#freeSlotsDialog #fsStart::-webkit-date-and-time-value {text-align:left;min-width:0;}
+#freeSlotsDialog #fsStatus {color:var(--sg-muted);font-size:13px;line-height:1.6;margin:16px 0 10px;overflow-wrap:anywhere;}
+#freeSlotsDialog .fs-day {padding:12px 0;border-top:1px solid var(--sg-line);}
+#freeSlotsDialog .fs-day h3 {font-size:14px;color:var(--sg-text);margin:0 0 10px;font-weight:600;}
+#freeSlotsDialog .fs-times {display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px;}
+body:has(#bookingForm) #freeSlotsDialog .fs-times button {font-size:14px;font-variant-numeric:tabular-nums;min-height:44px;min-width:0;width:100%;padding:7px 4px;border-radius:12px;color:var(--sg-low-text);background:var(--sg-low-bg);border:1px solid var(--sg-line);box-shadow:none;}
+body:has(#bookingForm) #freeSlotsDialog :is(#fsMore,#fsRetry) {width:100%;margin-top:10px;color:var(--sg-link);}
+@media(max-width:600px){
+ body:has(#bookingForm) #freeSlotsDialog {position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:100%;max-height:88vh;max-height:88dvh;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom,0px);}
+ #freeSlotsDialog .fs-header {padding:16px 16px 12px;}
+ #freeSlotsDialog .fs-scroll {padding:12px 16px 16px;}
+}
