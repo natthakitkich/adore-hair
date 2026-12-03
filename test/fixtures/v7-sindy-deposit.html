@@ -1,0 +1,35 @@
+<!doctype html><html lang="th" data-sindy-deposits="true"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../../public/style.css"><link rel="stylesheet" href="../../public/liquid-glass.css"><link rel="stylesheet" href="../../public/sindy-deposit.css"></head><body>
+<button type="button" class="tab" data-tab="Bank">Bank</button><button type="button" class="tab" data-tab="Sindy">Sindy</button>
+<form id="bookingForm" class="grid"><div class="full"><label>หมายเหตุ</label><textarea id="note"></textarea></div></form>
+<div><label>หมายเหตุ</label><textarea id="editNote"></textarea><button id="saveEdit">บันทึก</button></div>
+<div id="shSpecialOverlay"><form id="shSpecialForm"><select id="shSpecialStylist"><option>Bank</option><option>Sindy</option></select><label>หมายเหตุ</label><textarea id="shSpecialNote"></textarea></form></div>
+<div class="booking-card" data-id="1"><div class="card-sub">Test</div></div><pre id="result">PENDING</pre>
+<script>
+let selectedStylist='Bank',editingBooking=null,lastRequest=null,lastToast='';
+let ownerFetch=async(input,options)=>{lastRequest=JSON.parse(options.body);return {ok:true};};
+function openEditModal(b){editingBooking=b;}
+function showToast(message){lastToast=message;}
+for(const t of document.querySelectorAll('.tab'))t.onclick=()=>{selectedStylist=t.dataset.tab;};
+</script><script src="../../public/sindy-deposit.js"></script><script>
+(async()=>{const $=id=>document.getElementById(id),check=(x,m)=>{if(!x)throw Error(m);},event=(e,type='change')=>e.dispatchEvent(new Event(type,{bubbles:true}));
+try{
+ const main=$('depositStatus').closest('fieldset'),edit=$('editDepositStatus').closest('fieldset'),special=$('specialDepositStatus').closest('fieldset');
+ const request=(path='/bookings',method='POST')=>ownerFetch(path,{method,body:JSON.stringify({stylist:selectedStylist})});
+ check(main.hidden,'Bank no deposit');await request();check(!('deposit' in lastRequest),'Bank no payload');
+ document.querySelector('[data-tab=Sindy]').click();check(!main.hidden,'Sindy deposit visible');check($('depositStatus').value==='pending','default pending');
+ check($('depositSlip').parentElement.hidden,'pending no attachment');$('depositAmount').value='500.25';await request();check(lastRequest.deposit.amount_satang===50025,'integer satang');
+ $('depositStatus').value='paid';event($('depositStatus'));check(!$('depositSlip').parentElement.hidden,'paid attachment');
+ const dt=new DataTransfer();const c=document.createElement('canvas');c.width=100;c.height=150;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,100,150);ctx.fillStyle='black';ctx.fillText('TEST SLIP',10,20);
+ const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));dt.items.add(new File([blob],'test.png',{type:'image/png'}));$('depositSlip').files=dt.files;await $('depositSlip').onchange();
+ await request();check(lastRequest.deposit.slip_jpeg?.startsWith('/9j/'),'image converted to JPEG');
+ document.querySelector('[data-tab=Bank]').click();check(main.hidden,'switch back Bank');await request();check(!('deposit' in lastRequest),'Bank never inherits slip');
+ openEditModal({id:1,stylist:'Sindy'});check(!edit.hidden&&$('editDepositStatus').value==='unrecorded','old booking not assigned status');await request('/bookings/1','PUT');check(!('deposit' in lastRequest),'legacy edit preserves missing state');
+ openEditModal({id:1,stylist:'Sindy',deposit:{status:'paid',amount_satang:50000,has_slip:true}});check(edit.querySelector('a').getAttribute('href')==='/owner/deposits/1/slip','existing slip private route');
+ $('editDepositStatus').value='pending';event($('editDepositStatus'));let blocked=false;try{await request('/bookings/1','PUT');}catch(e){blocked=true;}check(blocked,'prevent accidental removal');
+ openEditModal({id:2,stylist:'Bank'});check(edit.hidden,'Bank edit hidden');
+ $('shSpecialStylist').value='Sindy';event($('shSpecialStylist'));check(!special.hidden,'special Sindy visible');$('specialDepositStatus').value='none';event($('specialDepositStatus'));await request('/owner/special-bookings/direct');check(lastRequest.deposit.status==='none','special payload');
+ check(document.documentElement.scrollWidth<=innerWidth+1,'no horizontal overflow');
+ $('result').textContent='V7_UI_PASS';
+}catch(e){$('result').textContent='V7_UI_FAIL: '+e.message;}
+})();
+</script></body></html>
