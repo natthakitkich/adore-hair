@@ -316,13 +316,23 @@
     }
   };
 
+  const settingsButton = $('ownerSettingsBtn');
+  const settingsDialog = $('ownerSettingsDialog');
+  const settingsActions = $('ownerSettingsActions');
+  const normalStep = document.documentElement.dataset.ownerSchemaV3 === 'true' ? 30 : 60;
+  const normalTime = minute => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}:00`;
+  settingsButton.onclick = () => { if (loggedIn && !settingsDialog.open) settingsDialog.showModal(); };
+  $('ownerSettingsClose').onclick = () => settingsDialog.close();
+  document.addEventListener('adore:login-required', () => { if (settingsDialog.open) settingsDialog.close(); });
+
   if (managedSessions) {
     const button = document.createElement('button');
     button.className = 'ghost';
     button.type = 'button';
     button.textContent = 'อุปกรณ์';
     button.id = 'ownerDevicesBtn';
-    logoutBtn.before(button);
+    settingsActions.append(button);
+    settingsButton.hidden = false;
     const dialog = document.createElement('dialog');
     dialog.id = 'ownerDevicesDialog';
     dialog.setAttribute('aria-label','จัดการอุปกรณ์');
@@ -356,6 +366,7 @@
       }
     }
     button.onclick = async () => {
+      if (settingsDialog.open) settingsDialog.close();
       try { await loadDevices(); if (loggedIn && !dialog.open) dialog.showModal(); }
       catch (e) { showToast(e.message); }
     };
@@ -371,8 +382,8 @@
     const previous = timeSelect.value;
     timeSelect.innerHTML = '';
 
-    for (let hour = 13; hour <= 22; hour++) {
-      const time = `${String(hour).padStart(2, '0')}:00:00`;
+    for (let minute = 780; minute <= 1320; minute += normalStep) {
+      const time = normalTime(minute);
       const option = document.createElement('option');
 
       option.value = time;
@@ -536,8 +547,8 @@
 
       editTime.innerHTML = '';
 
-      for (let hour = 13; hour <= 22; hour++) {
-        const time = `${String(hour).padStart(2, '0')}:00:00`;
+      for (let minute = 780; minute <= 1320; minute += normalStep) {
+        const time = normalTime(minute);
         const option = document.createElement('option');
 
         option.value = time;

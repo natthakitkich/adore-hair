@@ -7,4 +7,3 @@
 #ownerAuditDialog .audit-entry{padding:10px 0;border-bottom:1px solid var(--sg-line,var(--stroke))}
 #ownerAuditDialog .audit-entry p{font-size:.85rem;margin:4px 0;overflow-wrap:anywhere}
 #ownerAuditDialog .audit-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-@media(max-width:520px){.topbar:has(#ownerAuditBtn){gap:6px;flex-wrap:wrap}.topbar:has(#ownerAuditBtn) .brand{flex:1 1 100%}}

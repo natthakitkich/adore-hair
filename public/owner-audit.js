@@ -1,9 +1,11 @@
 (() => {
   'use strict';
-  const logout=document.getElementById('logoutBtn');
-  if (!logout) return;
+  const settings=document.getElementById('ownerSettingsDialog');
+  const settingsActions=document.getElementById('ownerSettingsActions');
+  const settingsButton=document.getElementById('ownerSettingsBtn');
+  if (!settings || !settingsActions || !settingsButton) return;
   const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
-  const open=make('button','ประวัติคิว','ghost');open.id='ownerAuditBtn';open.type='button';logout.before(open);
+  const open=make('button','ประวัติคิว','ghost');open.id='ownerAuditBtn';open.type='button';settingsActions.append(open);settingsButton.hidden=false;
   const dialog=make('dialog');dialog.id='ownerAuditDialog';dialog.setAttribute('aria-label','ประวัติการเปลี่ยนแปลงคิว');
   const title=make('h2','ประวัติการเปลี่ยนแปลงคิว');
   const description=make('p','แสดงการเพิ่ม แก้ไข และลบคิวในช่วงข้อมูลที่ยังไม่หมดอายุ ไม่แสดงชื่อหรือเบอร์โทรลูกค้า','audit-description');
@@ -37,7 +39,7 @@
     finally{if(seq===version){refresh.disabled=false;older.disabled=!cursor;}}
   }
   function clear(){version++;list.replaceChildren();status.textContent='';cursor=null;older.disabled=true;}
-  open.onclick=()=>{if(!dialog.open)dialog.showModal();void load();};
+  open.onclick=()=>{if(settings.open)settings.close();if(!dialog.open)dialog.showModal();void load();};
   refresh.onclick=()=>void load();older.onclick=()=>{if(cursor)void load(cursor);};
   close.onclick=()=>dialog.close();
   dialog.addEventListener('close',clear);

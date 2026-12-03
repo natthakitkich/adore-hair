@@ -226,10 +226,20 @@
     </div>
   </div>
 
-  <button id="logoutBtn" class="ghost">
-    Logout
-  </button>
+  <div class="owner-header-actions">
+    <button id="ownerSettingsBtn" type="button" class="ghost" aria-label="ตั้งค่า" aria-haspopup="dialog" aria-controls="ownerSettingsDialog" hidden>
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.93 4.93l2.12 2.12m9.9 9.9 2.12 2.12M4.93 19.07l2.12-2.12m9.9-9.9 2.12-2.12"/><circle cx="12" cy="12" r="7"/></svg>
+      <span>ตั้งค่า</span>
+    </button>
+    <button id="logoutBtn" class="ghost">Logout</button>
+  </div>
 </div>
+<dialog id="ownerSettingsDialog" aria-labelledby="ownerSettingsTitle">
+  <h2 id="ownerSettingsTitle">ตั้งค่า</h2>
+  <p class="muted">จัดการบัญชีและตรวจสอบประวัติการเปลี่ยนแปลงคิว</p>
+  <div id="ownerSettingsActions"></div>
+  <button id="ownerSettingsClose" class="ghost" type="button">ปิด</button>
+</dialog>
 
 <div class="wrap">
 

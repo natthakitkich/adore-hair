@@ -501,7 +501,7 @@ async function sendOwnerPage(res) {
   );
 
   // Publish the login mode, never the PIN or password.
-  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '" data-managed-sessions="' + (MANAGED_SESSIONS ? 'true' : 'false') + '" data-device-verify="' + (DEVICE_VERIFY ? 'true' : 'false') + '">');
+  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '" data-managed-sessions="' + (MANAGED_SESSIONS ? 'true' : 'false') + '" data-device-verify="' + (DEVICE_VERIFY ? 'true' : 'false') + '" data-owner-schema-v3="' + (SCHEMA_V3 ? 'true' : 'false') + '">');
 
   html = html.replace(
     /<\/head\s*>/i,

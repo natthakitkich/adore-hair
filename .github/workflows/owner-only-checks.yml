@@ -2,7 +2,7 @@ name: Owner-only checks
 
 on:
   push:
-    branches: ['refactor/owner-only', 'feature/phase1-security', 'feature/phase2-data-cleanup']
+    branches: ['refactor/owner-only', 'feature/phase1-security', 'feature/phase2-data-cleanup', 'feature/phase2-final-cleanup', 'feature/half-hour-owner-settings']
   workflow_dispatch:
 
 permissions:
@@ -150,6 +150,17 @@ jobs:
         run: |
           npm ci --ignore-scripts --omit=dev --no-audit --no-fund
           node integration/postgrest-run.mjs
+      - name: Rehearse destructive retirement on disposable database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          # Prior gateway test exercises PIN lockout; clear only synthetic test state.
+          docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'TRUNCATE adore_owner_security.pin_failures,adore_owner_security.owner_sessions;'
+          cat integration/cleanup-fixture.sql sql-review/final-retirement.sql integration/cleanup-preservation.sql integration/cleanup-postdrop-checks.sql | docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1
+          docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < sql-review/half-hour-owner-v3.sql
+          docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -c "NOTIFY pgrst, 'reload schema';"
+          sleep 2
+          node integration/cleanup-rest-run.mjs
       - name: Remove temporary REST container
         if: always()
         run: docker rm -f adore-fixture-rest || true

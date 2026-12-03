@@ -1039,3 +1039,23 @@ body:has(#bookingForm) .closed-day-banner-icon {
 }
 
 /* END ADORE SOFT GLASS */
+
+/* Owner tools are rarely used; keep the header compact and group them in a dialog. */
+.owner-header-actions { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+#ownerSettingsBtn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:10px 12px; white-space:nowrap; }
+#ownerSettingsBtn[hidden] { display:none; }
+#ownerSettingsDialog { width:min(92vw,400px); max-height:85dvh; overflow:auto; color:var(--sg-text,var(--text)); background:var(--sg-modal,var(--bg)); border:1px solid var(--sg-line,var(--stroke)); border-radius:24px; padding:20px; box-shadow:var(--sg-shadow,var(--shadow)); font:inherit; }
+#ownerSettingsDialog::backdrop { background:rgba(0,0,0,.48); }
+#ownerSettingsDialog h2 { font-size:1.15rem; margin:0 0 8px; }
+#ownerSettingsDialog p { margin:0 0 16px; font-size:.85rem; }
+#ownerSettingsActions { display:grid; gap:8px; margin-bottom:16px; }
+#ownerSettingsActions button { text-align:left; padding:12px 14px; width:100%; }
+#ownerSettingsClose { width:100%; }
+@media(max-width:520px) {
+  .owner-header-actions { gap:6px; }
+  #ownerSettingsBtn { padding:9px 10px; }
+  #ownerSettingsBtn span { display:none; }
+  body:has(#bookingForm) .topbar:has(#ownerSettingsBtn:not([hidden])) { flex-wrap:nowrap; gap:8px; }
+  body:has(#bookingForm) .topbar:has(#ownerSettingsBtn:not([hidden])) .brand { flex:1 1 auto; min-width:0; }
+  body:has(#bookingForm) .topbar:has(#ownerSettingsBtn:not([hidden])) .subtitle { overflow-wrap:anywhere; }
+}
