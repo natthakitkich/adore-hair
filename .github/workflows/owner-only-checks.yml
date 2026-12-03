@@ -44,3 +44,29 @@ jobs:
         env:
           ADORE_BASELINE: ${{ runner.temp }}/adore-baseline
         run: node integration/run.mjs
+
+  isolated-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only-password
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test proposed SQL on disposable PostgreSQL
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          for file in integration/postgres-fixture.sql sql-review/pin-attempt-v1.sql sql-review/direct-special-v1.sql integration/postgres-checks.sql; do
+            docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$file"
+          done
+          echo "PASS SQL permissions, durable limits, expiry and direct special conflicts"

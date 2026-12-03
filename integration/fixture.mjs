@@ -18,6 +18,7 @@ export async function startFixture() {
   const rules = [];
   const requests = [];
   let nextId = 2;
+  let pinFailures = 0;
   const server = createServer(async (req,res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const name = url.pathname.replace('/rest/v1/','');
@@ -32,6 +33,11 @@ export async function startFixture() {
       for await (const c of req) chunks.push(c);
       const raw = Buffer.concat(chunks).toString();
       const body = raw ? JSON.parse(raw) : {};
+      if(name==='rpc/adore_pin_attempt_v1'){
+        if(pinFailures>=5)return send({status:429,retry_after:900});
+        if(body.p_matches===true)return send({status:200});
+        pinFailures++;return send({status:401});
+      }
       if (name === 'rpc/adore_owner_command' || name === 'rpc/adore_command') {
         const {p_action:action,p} = body;
         if (action === 'hours_list') return send({shop_closed:closed.some(r=>r.date===p.date),rules:rules.filter(r=>r.date===p.date)});

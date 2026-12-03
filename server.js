@@ -44,7 +44,6 @@ if (
 if (PIN_MODE && !isFourDigitPin(OWNER_PIN)) {
   throw new Error('OWNER_PIN ต้องเป็นตัวเลข 4 หลัก');
 }
-const checkPin = PIN_MODE ? createPinGuard({ pin: OWNER_PIN }) : null;
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -56,6 +55,15 @@ const supabase = createClient(
     }
   }
 );
+
+const checkPin = PIN_MODE ? createPinGuard({
+  pin: OWNER_PIN,
+  secret: SESSION_SECRET,
+  accountAttempt: (client, matches) => db(supabase.rpc('adore_pin_attempt_v1', {
+    p_client: client,
+    p_matches: matches
+  }))
+}) : null;
 
 app.disable('x-powered-by');
 
@@ -355,11 +363,14 @@ app.post(
   route(async (req, res) => {
     const credential = req.body?.password;
     if (PIN_MODE) {
-      const result = checkPin(credential, req.ip);
+      const result = await checkPin(credential, req.ip);
       if (!result.ok) {
         if (result.status === 429) {
           res.setHeader('Retry-After', String(result.retryAfter));
           throw problem('กรอก PIN ผิดหลายครั้ง กรุณาลองใหม่ภายหลัง', 429);
+        }
+        if (result.status === 503) {
+          throw problem('ระบบตรวจสอบ PIN ไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง', 503);
         }
         throw problem('PIN ไม่ถูกต้อง', 401);
       }
