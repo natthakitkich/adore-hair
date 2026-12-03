@@ -473,7 +473,7 @@
     const sel=$('shSpecialStylist');
     const existing=sel.querySelector('option[value="Assist"]');
     if(staffOptions.assistActive()&&!existing)sel.add(new Option('Assist','Assist'));
-    else if(!staffOptions.assistActive()&&existing){const was=sel.value==='Assist';existing.remove();if(was){sel.value='Bank';configureSpecialService(true);if(!$('shSpecialOverlay').classList.contains('hidden'))loadSpecialTimes();}}
+    else if(!staffOptions.assistActive()&&existing){const was=sel.value==='Assist';existing.remove();if(was){sel.value='';configureSpecialService(true);if(!$('shSpecialOverlay').classList.contains('hidden')){loadSpecialTimes();$('shSpecialError').textContent='Assist พักการรับคิวแล้ว กรุณาเลือกช่างอีกครั้ง';}}}
   }
   function configureSpecialService(reset=false){
     if(!staffOptions?.enabled)return;

@@ -364,8 +364,15 @@ try{
       assert.equal(await page.locator('[data-tab="Assist"]').isVisible(),true);
       second=await openPage(browser,app,size,true);
       assert.equal(await second.page.locator('[data-tab="Assist"]').isVisible(),true);
+      await second.page.locator('[data-tab="Assist"]').click();await second.page.locator('#name').fill('Unfinished Assist draft');
       await page.locator('#ownerSettingsBtn').click();await page.locator('#ownerAssistState').uncheck();await page.locator('#ownerAssistState:not(:disabled)').waitFor();await page.locator('#ownerSettingsClose').click();
       assert.equal(await page.locator('[data-tab="Assist"]').isVisible(),false);
+      await second.page.waitForFunction(()=>document.querySelector('[data-tab="Assist"]').hidden,{},{timeout:25000});
+      assert.equal(await second.page.locator('#name').inputValue(),'Unfinished Assist draft');
+      await second.page.locator('label[for="g-male"]').click();
+      await second.page.locator('#bookingSubmitBtn').click();
+      await second.page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('กรุณาเลือกช่างอีกครั้ง'));
+      assert.ok(!app.fixture.bookings.some(r=>r.name==='Unfinished Assist draft'));
       await second.page.reload();await waitFor(second.page,'#time','enabled');
       assert.equal(await second.page.locator('[data-tab="Assist"]').isVisible(),false);
       await page.locator('#ownerSettingsBtn').click();await page.locator('#ownerOutsideHoursBtn').click();

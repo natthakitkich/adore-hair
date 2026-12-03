@@ -15,6 +15,7 @@
   const oldServices=['ตัดผมชาย','ตัดผมหญิง'];
   const bankService=g=>g==='male'?'ตัดผมชาย':g==='female'?'ตัดผมหญิง':'';
   let assistActive=false;
+  let staffSelectionRequired=false;
   window.adoreStaffOptions={enabled:staffOptions,sindyServices,oldServices,bankService,assistActive:()=>assistActive};
 
   function makeServicePicker(input, id) {
@@ -150,6 +151,7 @@
   );
 
   bookingForm.addEventListener('submit', event => {
+    if(staffOptions&&staffSelectionRequired){event.preventDefault();event.stopImmediatePropagation();showToast('Assist พักการรับคิวแล้ว กรุณาเลือกช่างอีกครั้งก่อนบันทึก');return;}
     if (!createServicePicker.validate()) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -161,7 +163,7 @@
   });
 
   if(staffOptions){
-    document.querySelectorAll('.tab[data-tab]').forEach(tab=>tab.addEventListener('click',()=>{if(tab.dataset.tab!==selectedStylist)createServicePicker.sync(tab.dataset.tab,true);}));
+    document.querySelectorAll('.tab[data-tab]').forEach(tab=>tab.addEventListener('click',()=>{if(tab.hidden)return;staffSelectionRequired=false;if(tab.dataset.tab!==selectedStylist)createServicePicker.sync(tab.dataset.tab,true);}));
     bookingForm.addEventListener('change',e=>{if(e.target.name==='gender')createServicePicker.render();});
     document.querySelectorAll('[name=editGender]').forEach(r=>r.addEventListener('change',()=>editServicePicker.render()));
   }
@@ -395,7 +397,9 @@
     const tab=document.querySelector('.tab[data-tab="Assist"]');
     const card=$('countAssist').closest('.box');
     if(!assistActive&&selectedStylist==='Assist'){
+      staffSelectionRequired=Boolean($('name').value.trim()||$('phone').value.trim()||$('service').value.trim()||$('note').value.trim()||$('ownerChatName')?.value.trim());
       selectedStylist='Bank';tab.classList.remove('active');
+      if(staffSelectionRequired)showToast('Assist พักการรับคิวแล้ว กรุณาเลือกช่างอีกครั้งก่อนบันทึก');
       document.querySelector('.tab[data-tab="Bank"]').classList.add('active');
       createServicePicker.sync('Bank',true);
     }
