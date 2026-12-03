@@ -228,7 +228,7 @@
      API HELPERS
   ========================= */
   async function api(url, options = {}) {
-    const response = await fetch(url, {
+    const response = await ownerFetch(url, {
       credentials: 'same-origin',
       ...options,
       headers: {
@@ -498,11 +498,11 @@
     if (!date || !stylist) return;
 
     try {
-      const [rows, pending, hours] = await Promise.all([
-        api(`/bookings?date=${encodeURIComponent(date)}`),
-        api('/owner/requests'),
+      const [availability, hours] = await Promise.all([
+        api(`/owner/availability?date=${encodeURIComponent(date)}`),
         api(`/owner/special-hours?date=${encodeURIComponent(date)}`)
       ]);
+      const rows = [...availability.bookings, ...availability.pending];
 
       if (version !== bookingVersion) return;
 
@@ -514,7 +514,7 @@
 
       for (let start = 0; start <= 1380; start += 30) {
         const time = `${hh(start)}:00`;
-        const conflict = [...rows, ...pending].some(
+        const conflict = rows.some(
           row => rowConflicts(row, date, stylist, start)
         );
         const blocked = rules.some(

@@ -1,0 +1,5 @@
+# Isolated browser regression tests
+
+The CI integration job starts real Express servers for the fixed original baseline and the development branch with an in-process HTTP fixture that imitates a limited set of Supabase REST and RPC responses. No production Supabase URL, key, credentials or customer data are used. Browser traffic to external origins is blocked, including fonts. Each viewport starts with fresh synthetic records.
+
+Checks: owner authentication/lockout through actual HTTP, unauthorized access, retired routes, minimal availability response, pending overlap rejection; Chromium desktop/mobile owner login, creation with chat name/deposit, edit, direct special booking, close/reopen shop, delete and logout. Compare selected DOM geometry and computed CSS to the original baseline with a 2px geometry tolerance and matching fonts/colors. Screenshots are local to the runner; this is not a full pixel diff or Safari test. Fixture does not validate actual PostgreSQL function bodies, concurrency, real backups, or hosting/proxy setup. No deployment step.

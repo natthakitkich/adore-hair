@@ -8,6 +8,8 @@ import {
   timingSafeEqual
 } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { createPinGuard, isFourDigitPin } from './lib/pin-auth.js';
+import { parseTrustedProxies } from './lib/trusted-proxy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -19,6 +21,9 @@ const APP_URL = new URL(
 );
 
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '';
+const OWNER_PIN = process.env.OWNER_PIN || '';
+const PIN_MODE = OWNER_PIN !== '';
+const ATOMIC_SPECIAL = process.env.ATOMIC_SPECIAL_BOOKING === 'true';
 const SESSION_SECRET = process.env.SESSION_SECRET || '';
 
 // จำการเข้าสู่ระบบ 365 วัน
@@ -38,6 +43,10 @@ if (
   );
 }
 
+if (PIN_MODE && !isFourDigitPin(OWNER_PIN)) {
+  throw new Error('OWNER_PIN ต้องเป็นตัวเลข 4 หลัก');
+}
+
 const supabase = createClient(
   process.env.SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -49,13 +58,20 @@ const supabase = createClient(
   }
 );
 
+const checkPin = PIN_MODE ? createPinGuard({
+  pin: OWNER_PIN,
+  secret: SESSION_SECRET,
+  accountAttempt: (client, matches) => db(supabase.rpc('adore_pin_attempt_v1', {
+    p_client: client,
+    p_matches: matches
+  }))
+}) : null;
+
 app.disable('x-powered-by');
+app.set('trust proxy', parseTrustedProxies(process.env.TRUSTED_PROXY_CIDRS || ''));
 
 app.use(express.json({
-  limit: '1mb',
-  verify(req, res, buffer) {
-    req.rawBody = buffer;
-  }
+  limit: '1mb'
 }));
 
 app.use((req, res, next) => {
@@ -75,6 +91,12 @@ app.use((req, res, next) => {
   }
 
   next();
+});
+
+// Liveness only: no Supabase access, session renewal, or customer information.
+app.get('/health', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({ status: 'ok' });
 });
 
 function same(a, b) {
@@ -244,7 +266,13 @@ async function db(query) {
   return data;
 }
 
+const OWNER_ACTIONS = new Set([
+  'booking_create', 'booking_update', 'booking_delete', 'close', 'open',
+  'hours_list', 'hours_preview', 'hours_add', 'hours_delete', 'special_booking_create'
+]);
+
 async function command(action, payload) {
+  if (!OWNER_ACTIONS.has(action)) throw problem('คำสั่งไม่ถูกต้อง', 400);
   return db(supabase.rpc('adore_owner_command', {
     p_action: action,
     p: payload
@@ -276,18 +304,6 @@ async function bookingDates() {
   }
 
   return dates;
-}
-
-function publicRequest(request) {
-  return {
-    booking_code: request.booking_code,
-    date: request.date,
-    time: request.time,
-    gender: request.gender,
-    duration_minutes: request.duration_minutes,
-    status: request.status,
-    notified: Boolean(request.line_sent_at)
-  };
 }
 
 function bookingPayload(body) {
@@ -351,12 +367,29 @@ function bookingConflict(rows, payload) {
   );
 }
 
-// เข้าสู่ระบบ
+// เข้าสู่ระบบ: PIN mode is opt-in; removing OWNER_PIN restores password mode.
+const passwordLoginLimit = limit('login', 20, 15 * 60000);
 app.post(
   '/owner/login',
-  limit('login', 20, 15 * 60000),
+  (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return PIN_MODE ? next() : passwordLoginLimit(req, res, next);
+  },
   route(async (req, res) => {
-    if (!same(req.body.password || '', OWNER_PASSWORD)) {
+    const credential = req.body?.password;
+    if (PIN_MODE) {
+      const result = await checkPin(credential, req.ip);
+      if (!result.ok) {
+        if (result.status === 429) {
+          res.setHeader('Retry-After', String(result.retryAfter));
+          throw problem('กรอก PIN ผิดหลายครั้ง กรุณาลองใหม่ภายหลัง', 429);
+        }
+        if (result.status === 503) {
+          throw problem('ระบบตรวจสอบ PIN ไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง', 503);
+        }
+        throw problem('PIN ไม่ถูกต้อง', 401);
+      }
+    } else if (typeof credential !== 'string' || !same(credential, OWNER_PASSWORD)) {
       throw problem('รหัสผ่านไม่ถูกต้อง', 401);
     }
 
@@ -387,42 +420,24 @@ app.post('/owner/logout', (req, res) => {
 });
 
 // ส่งหน้าเว็บเดิม พร้อมส่วนเสริม
-async function sendPage(res, filename, mode) {
+async function sendOwnerPage(res) {
   let html = await readFile(
-    path.join(PUBLIC_DIR, filename),
+    path.join(PUBLIC_DIR, 'index.html'),
     'utf8'
   );
 
+  // Publish the login mode, never the PIN or password.
+  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '">');
+
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/online.css"><link rel="stylesheet" href="/special-hours.css"></head>'
+    '<link rel="stylesheet" href="/special-hours.css"></head>'
   );
 
-  if (mode === 'owner') {
-    // ให้เบราว์เซอร์โหลดไฟล์ปิดเสียงฉบับใหม่
-    html = html.replace(
-      /alert-audio\.js(?:\?[^"']*)?/g,
-      'alert-audio.js?v=no-audio-1'
-    );
-
-    html = html.replace(
-      /<\/body\s*>/i,
-      '<script src="/online-owner.js"></script><script src="/special-hours.js"></script></body>'
-    );
-  } else {
-    const entry = `
-      <section class="online-entry">
-        <a href="/book.html">
-          จองคิวตัดผม / ตรวจสอบการจอง
-        </a>
-        <p>ตัดผมชาย · ตัดผมหญิง</p>
-      </section>
-    `;
-
-    html = /<\/main\s*>/i.test(html)
-      ? html.replace(/<\/main\s*>/i, `${entry}</main>`)
-      : html.replace(/<\/body\s*>/i, `${entry}</body>`);
-  }
+  html = html.replace(
+    /<\/body\s*>/i,
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script></body>'
+  );
 
   res.setHeader('Cache-Control', 'no-store');
   res.type('html').send(html);
@@ -431,10 +446,11 @@ async function sendPage(res, filename, mode) {
 app.get(
   ['/', '/index.html'],
   route(async (req, res) => {
-    await sendPage(res, 'index.html', 'owner');
+    await sendOwnerPage(res);
   })
 );
 
+// Retired customer booking and LINE endpoints remain explicitly unavailable.
 app.use(['/queue', '/queue.html', '/book.html', '/api/public', '/line/webhook', '/public-calendar', '/public-closed-days'], (req, res) => {
   res.status(410).send('ร้านใช้ระบบจัดการคิวภายในเท่านั้น');
 });
@@ -487,6 +503,26 @@ app.get('/bookings', owner, route(async (req, res) => {
   }
 
   res.json(await db(query) || []);
+}));
+
+// Owner-only availability: bundle the selected day's bookings and historical
+// reservations in one HTTP response. The old read-only API remains compatible.
+app.get('/owner/availability', owner, route(async (req, res) => {
+  const date = req.query.date;
+  if (!validDate(date)) throw problem('วันที่ไม่ถูกต้อง');
+
+  const [bookings, pending] = await Promise.all([
+    db(supabase.from('bookings')
+      .select('*')
+      .eq('date', date)
+      .order('time', { ascending: true })),
+    db(supabase.from('online_requests')
+      .select('id,date,time,stylist,duration_minutes')
+      .eq('status', 'pending')
+      .eq('date', date))
+  ]);
+
+  res.json({ bookings: bookings || [], pending: pending || [] });
 }));
 
 app.get('/calendar-days', owner, route(async (req, res) => {
@@ -569,9 +605,23 @@ app.post('/owner/special-bookings', owner, route(async (req, res) => {
 // เพิ่มคิวพิเศษโดยตรง โดยไม่ต้องเปิดช่วงรับคิวล่วงหน้า
 app.post('/owner/special-bookings/direct', owner, route(async (req, res) => {
   const payload = bookingPayload(req.body);
+
+  // Opt in only after the additive RPC has been installed and verified.
+  // Never retry a potentially committed write through the legacy path.
+  if (ATOMIC_SPECIAL) {
+    const result = await db(supabase.rpc('adore_direct_special_v1', { p: payload }));
+    if (result?.status === 201 && result.booking?.id != null) {
+      return res.status(201).json(result.booking);
+    }
+    if ([400, 403, 409].includes(result?.status) && typeof result.error === 'string') {
+      const { status, error, code, block } = result;
+      return res.status(status).json({ error, ...(code ? { code } : {}), ...(block ? { block } : {}) });
+    }
+    throw problem('ระบบบันทึกคิวพิเศษไม่พร้อมใช้งาน กรุณาตรวจสอบคิวก่อนลองใหม่', 503);
+  }
+
   const start = minuteOf(payload.time);
   const end = start + payload.duration_minutes;
-  const overrideBlock = req.body.override_block === true;
 
   if (end > 1440) {
     throw problem('เวลานัดต้องจบภายในวันเดียวกัน');

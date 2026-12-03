@@ -134,7 +134,7 @@
     const start = minutes(time);
     const end = start + duration;
 
-    return [...rows, ...pending].some(row => {
+    return rows.some(row => {
       if (row.date !== date || row.stylist !== stylist) {
         return false;
       }
@@ -182,7 +182,8 @@
     return result;
   }
 
-  window.fetch = async (input, options = {}) => {
+  // Shared request helper for the owner scripts; never replace browser fetch.
+  ownerFetch = async (input, options = {}) => {
     const inputURL =
       typeof input === 'string' || input instanceof URL
         ? String(input)
@@ -223,19 +224,31 @@
     return response;
   };
 
-  localStorage.removeItem('adore_logged_in');
+  // Clear any obsolete client-side login marker; server cookie is authoritative.
+  try { localStorage.removeItem('adore_logged_in'); } catch {}
 
-  pinInput.removeAttribute('maxlength');
-  pinInput.removeAttribute('pattern');
-  pinInput.setAttribute('inputmode', 'text');
+  const pinMode = document.documentElement.dataset.loginMode === 'pin';
   pinInput.autocomplete = 'current-password';
-  pinInput.placeholder = 'รหัสผ่านเจ้าของร้าน';
+
+  if (pinMode) {
+    pinInput.maxLength = 4;
+    pinInput.pattern = '[0-9]{4}';
+    pinInput.setAttribute('inputmode', 'numeric');
+    pinInput.placeholder = '••••';
+  } else {
+    pinInput.removeAttribute('maxlength');
+    pinInput.removeAttribute('pattern');
+    pinInput.setAttribute('inputmode', 'text');
+    pinInput.placeholder = 'รหัสผ่านเจ้าของร้าน';
+  }
 
   const loginDescription =
     loginOverlay.querySelector('.modalBody p');
 
   if (loginDescription) {
-    loginDescription.textContent = 'กรอกรหัสผ่านเจ้าของร้าน';
+    loginDescription.textContent = pinMode
+      ? 'กรุณาใส่ PIN 4 หลัก'
+      : 'กรอกรหัสผ่านเจ้าของร้าน';
   }
 
   async function start() {
@@ -243,18 +256,17 @@
     loginOverlay.classList.add('hidden');
 
     await init();
-
-    try {
-      await loadRequests();
-    } catch (error) {
-      console.warn('โหลดคำขอเดิมไม่สำเร็จ:', error.message);
-    }
   }
 
   loginBtn.onclick = async () => {
-    loginBtn.disabled = true;
+    if (loginBtn.disabled) return;
     loginMsg.textContent = '';
+    if (pinMode && !/^[0-9]{4}$/.test(pinInput.value)) {
+      loginMsg.textContent = 'กรุณาใส่ PIN 4 หลัก';
+      return;
+    }
 
+    loginBtn.disabled = true;
     try {
       await call('/owner/login', {
         method: 'POST',
@@ -300,7 +312,7 @@
       option.value = time;
       option.textContent = time.slice(0, 5);
       option.disabled = blocked(
-        bookings,
+        [...bookings, ...pending],
         selectedDate,
         time,
         CREATE_DURATION,
@@ -324,8 +336,8 @@
     const date = selectedDate;
 
     try {
-      const rows = await call(
-        `/bookings?date=${encodeURIComponent(date)}`
+      const data = await call(
+        `/owner/availability?date=${encodeURIComponent(date)}`
       );
 
       if (
@@ -335,7 +347,8 @@
         return;
       }
 
-      bookings = rows;
+      bookings = data.bookings;
+      pending = data.pending;
       renderSummary();
       renderTimeOptions();
       renderTable();
@@ -443,9 +456,10 @@
     $('saveEdit').disabled = true;
 
     try {
-      const rows = await call(
-        `/bookings?date=${encodeURIComponent(date)}`
+      const data = await call(
+        `/owner/availability?date=${encodeURIComponent(date)}`
       );
+      const rows = [...data.bookings, ...data.pending];
 
       if (
         version !== editVersion ||
@@ -569,28 +583,20 @@
     });
   };
 
-  async function loadRequests() {
-    pending = await call('/owner/requests');
-    renderTimeOptions();
-  }
-
   async function refresh() {
     if (!loggedIn || polling || document.hidden) return;
 
     polling = true;
 
     try {
-      const tasks = [loadRequests()];
+      // Never replace the booking cards while an edit dialog is open.
+      if (!editOverlay.classList.contains('hidden')) return;
 
-      if (editOverlay.classList.contains('hidden')) {
-        tasks.push(
-          loadBookings(),
-          loadCalendar(),
-          loadClosedDays()
-        );
-      }
-
-      const results = await Promise.allSettled(tasks);
+      const results = await Promise.allSettled([
+        loadBookings(),
+        loadCalendar(),
+        loadClosedDays()
+      ]);
 
       for (const result of results) {
         if (result.status === 'rejected') {

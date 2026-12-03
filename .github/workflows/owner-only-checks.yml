@@ -1,0 +1,169 @@
+name: Owner-only checks
+
+on:
+  push:
+    branches: ['refactor/owner-only']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Match current Render runtime
+        run: |
+          node --version
+          npm --version
+          test "$(node -v)" = "v22.16.0"
+          test "$(npm -v)" = "10.9.2"
+      - name: Syntax checks
+        run: |
+          node --version
+          node --check server.js
+          find public lib tests -name '*.js' -exec sh -c 'for file do node --check "$file" || exit 1; done' sh {} +
+      - name: Unit and static regression checks
+        run: npm test
+      - name: Offline backup audit fixture tests
+        run: python3 integration/test-private-backup-check.py
+
+  isolated-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Match current Render runtime
+        run: |
+          node --version
+          npm --version
+          test "$(node -v)" = "v22.16.0"
+          test "$(npm -v)" = "10.9.2"
+      - name: Install test runtime (no production secrets)
+        run: |
+          npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/adore-test-runtime" --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1 cors@2.8.5
+          ln -s "$RUNNER_TEMP/adore-test-runtime/node_modules/playwright" node_modules/playwright
+          ln -s "$RUNNER_TEMP/adore-test-runtime/node_modules/cors" node_modules/cors
+          "$RUNNER_TEMP/adore-test-runtime/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Prepare original baseline
+        run: |
+          git fetch --depth=1 origin 293174378d064a0cd3c086e8243cbdc7b63a72cf
+          git worktree add --detach "$RUNNER_TEMP/adore-baseline" FETCH_HEAD
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/adore-baseline/node_modules"
+      - name: Run actual server and browser against local fixtures
+        env:
+          ADORE_BASELINE: ${{ runner.temp }}/adore-baseline
+        run: node integration/run.mjs
+
+  isolated-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only-password
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Match current Render runtime
+        run: |
+          node --version
+          npm --version
+          test "$(node -v)" = "v22.16.0"
+          test "$(npm -v)" = "10.9.2"
+      - name: Test proposed SQL on disposable PostgreSQL
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          for file in integration/postgres-fixture.sql sql-review/pin-attempt-v1.sql sql-review/direct-special-v1.sql integration/postgres-checks.sql; do
+            docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$file"
+          done
+          # Separate database sessions contend for the same booking lock.
+          payload_a='{"date":"2030-01-02","time":"10:00:00","stylist":"Bank","name":"Fixture A","gender":"male","duration_minutes":60}'
+          payload_b='{"date":"2030-01-02","time":"10:30:00","stylist":"Bank","name":"Fixture B","gender":"male","duration_minutes":60}'
+          docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "SET ROLE service_role; SELECT public.adore_direct_special_v1('$payload_a'::jsonb)->>'status';" > "$RUNNER_TEMP/direct-a.txt" &
+          pid_a=$!
+          docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "SET ROLE service_role; SELECT public.adore_direct_special_v1('$payload_b'::jsonb)->>'status';" > "$RUNNER_TEMP/direct-b.txt" &
+          pid_b=$!
+          wait "$pid_a"
+          wait "$pid_b"
+          cat "$RUNNER_TEMP/direct-a.txt" "$RUNNER_TEMP/direct-b.txt"
+          test "$(cat "$RUNNER_TEMP/direct-a.txt" "$RUNNER_TEMP/direct-b.txt" | grep -xE '201|409' | sort | paste -sd, -)" = "201,409"
+          echo "PASS SQL permissions, durable limits, expiry, and concurrent direct special conflicts"
+      - name: Verify shared legacy booking lock and synthetic backup recovery
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash integration/recovery-drill.sh
+      - name: Start isolated PostgREST (no cloud project)
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < integration/postgrest-fixture.sql
+          network="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$PG_CONTAINER")"
+          test -n "$network"
+          docker run -d --name adore-fixture-rest --network "$network" -p 127.0.0.1:54321:3000 \
+            -e PGRST_DB_URI=postgres://authenticator:fixture-only-rest-password@postgres:5432/postgres \
+            -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon \
+            -e PGRST_JWT_SECRET=fixture-only-jwt-secret-not-a-real-credential-1234 \
+            postgrest/postgrest:v14.18
+          for i in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:54321/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs adore-fixture-rest
+          exit 1
+      - name: Test real PostgREST and Supabase JS on loopback
+        run: |
+          npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+          node integration/postgrest-run.mjs
+      - name: Remove temporary REST container
+        if: always()
+        run: docker rm -f adore-fixture-rest || true
+
+  dependency-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Match current Render runtime
+        run: |
+          node --version
+          npm --version
+          test "$(node -v)" = "v22.16.0"
+          test "$(npm -v)" = "10.9.2"
+      - name: Resolve production dependencies
+        run: |
+          node --version
+          npm --version
+          npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+          npm ls --omit=dev --depth=0
+      - name: Audit production dependency tree
+        run: npm audit --omit=dev --audit-level=high

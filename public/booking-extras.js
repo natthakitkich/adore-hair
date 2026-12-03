@@ -224,7 +224,7 @@
     wiredForms.add(form);
   }
 
-  // After every normal/online/special render, show the fields separately
+  // After every normal/special render, show the fields separately
   // instead of exposing the internal marker inside the visible notes.
   const listEl = $('list');
   function decorateCards() {
