@@ -2,7 +2,7 @@ name: Owner-only checks
 
 on:
   push:
-    branches: ['refactor/owner-only']
+    branches: ['refactor/owner-only', 'feature/phase1-security']
   workflow_dispatch:
 
 permissions:

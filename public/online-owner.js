@@ -229,6 +229,18 @@
 
   const pinMode = document.documentElement.dataset.loginMode === 'pin';
   pinInput.autocomplete = 'current-password';
+  const managedSessions = document.documentElement.dataset.managedSessions === 'true';
+  const deviceVerify = document.documentElement.dataset.deviceVerify === 'true';
+  let devicePassword;
+  if (deviceVerify) {
+    devicePassword = document.createElement('input');
+    devicePassword.type = 'password';
+    devicePassword.autocomplete = 'off';
+    devicePassword.placeholder = 'รหัสผ่านยืนยันอุปกรณ์';
+    devicePassword.setAttribute('aria-label', 'รหัสผ่านยืนยันอุปกรณ์');
+    pinInput.after(devicePassword);
+    devicePassword.addEventListener('keydown', e => { if (e.key === 'Enter') loginBtn.click(); });
+  }
 
   if (pinMode) {
     pinInput.maxLength = 4;
@@ -270,14 +282,16 @@
     try {
       await call('/owner/login', {
         method: 'POST',
-        body: JSON.stringify({ password: pinInput.value })
+        body: JSON.stringify({ password: pinInput.value, ...(deviceVerify ? {device_password: devicePassword.value} : {}) })
       });
 
       pinInput.value = '';
+      if (devicePassword) devicePassword.value = '';
       await start();
     } catch (error) {
       loginMsg.textContent = error.message;
     } finally {
+      if (devicePassword) devicePassword.value = '';
       loginBtn.disabled = false;
     }
   };
@@ -300,6 +314,53 @@
       showToast(error.message);
     }
   };
+
+  if (managedSessions) {
+    const button = document.createElement('button');
+    button.className = 'ghost';
+    button.type = 'button';
+    button.textContent = 'อุปกรณ์';
+    logoutBtn.before(button);
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('aria-label','จัดการอุปกรณ์');
+    const heading = document.createElement('h2'); heading.textContent = 'อุปกรณ์ที่เข้าสู่ระบบ';
+    const list = document.createElement('div');
+    const all = document.createElement('button'); all.type = 'button'; all.textContent = 'ออกจากระบบทุกอุปกรณ์';
+    const close = document.createElement('button'); close.type = 'button'; close.textContent = 'ปิด';
+    close.onclick = () => dialog.close();
+    dialog.append(heading,list,all,close);
+    document.body.append(dialog);
+    async function loadDevices() {
+      const data = await call('/owner/devices');
+      list.replaceChildren();
+      for (const device of data.devices) {
+        const row = document.createElement('div');
+        const label = document.createElement('p');
+        label.textContent = device.label + (device.current ? ' (อุปกรณ์นี้)' : '') + ' · หมดอายุ ' + new Date(device.expires_at).toLocaleString('th-TH');
+        const revoke = document.createElement('button');
+        revoke.type = 'button'; revoke.textContent = 'ออกจากระบบ';
+        revoke.onclick = async () => {
+          if (!window.confirm('ออกจากระบบอุปกรณ์นี้?')) return;
+          revoke.disabled = true;
+          try {
+            await call('/owner/devices/revoke', {method:'POST',body:JSON.stringify({id:device.id})});
+            if (device.current) location.reload(); else await loadDevices();
+          } catch (e) { showToast(e.message); revoke.disabled = false; }
+        };
+        row.append(label,revoke); list.append(row);
+      }
+    }
+    button.onclick = async () => {
+      try { await loadDevices(); if (!dialog.open) dialog.showModal(); }
+      catch (e) { showToast(e.message); }
+    };
+    all.onclick = async () => {
+      if (!window.confirm('ออกจากระบบทุกอุปกรณ์ รวมถึงเครื่องนี้?')) return;
+      all.disabled = true;
+      try { await call('/owner/devices/revoke-all',{method:'POST',body:'{}'}); location.reload(); }
+      catch (e) { showToast(e.message); all.disabled = false; }
+    };
+  }
 
   renderTimeOptions = function () {
     const previous = timeSelect.value;
