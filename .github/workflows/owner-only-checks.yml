@@ -1,0 +1,25 @@
+name: Owner-only checks
+
+on:
+  push:
+    branches: ['refactor/owner-only']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Syntax checks
+        run: |
+          node --version
+          node --check server.js
+          find public lib tests -name '*.js' -exec node --check {} \;
+      - name: Unit and static regression checks
+        run: npm test
