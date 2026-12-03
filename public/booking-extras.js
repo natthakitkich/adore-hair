@@ -13,6 +13,7 @@
   const META_START = '[ADORE_BOOKING_EXTRA_V1]';
   const META_END = '[/ADORE_BOOKING_EXTRA_V1]';
   const wiredForms = new WeakSet();
+  const structuredDeposits = document.documentElement.dataset.sindyDeposits === 'true';
 
   function readNote(value) {
     const original = String(value ?? '');
@@ -29,13 +30,13 @@
         original.slice(start + META_START.length, end)
       );
       if (!extra || typeof extra !== 'object' ||
-          !['yes', 'no'].includes(extra.deposit)) {
+          !(extra.deposit == null || ['yes', 'no'].includes(extra.deposit))) {
         throw new Error('Invalid booking extras');
       }
       return {
         note: original.slice(0, start).trimEnd(),
         chatName: String(extra.chat_name ?? ''),
-        deposit: extra.deposit
+        deposit: extra.deposit ?? null
       };
     } catch {
       // Never discard a customer's original note if the metadata is malformed.
@@ -47,7 +48,7 @@
     const clean = readNote(note).note.trim();
     const extra = JSON.stringify({
       chat_name: String(chatName ?? '').trim(),
-      deposit: deposit === 'yes' ? 'yes' : 'no'
+      ...(deposit === 'yes' || deposit === 'no' ? {deposit} : {})
     });
     return `${clean}${clean ? '\n\n' : ''}${META_START}${extra}${META_END}`;
   }
@@ -128,7 +129,7 @@
     const encoded = writeNote(
       original,
       chatInput.value,
-      chosenDeposit(depositPrefix)
+      structuredDeposits ? (depositPrefix === 'ownerEditDeposit' ? readNote(editingBooking?.note).deposit : null) : chosenDeposit(depositPrefix)
     );
     noteInput.value = encoded;
 
@@ -154,7 +155,8 @@
       makeGroupTitle('มัดจำ'),
       makeDepositChoices('ownerDeposit')
     );
-    serviceGroup.after(chatGroup, depositGroup);
+    serviceGroup.after(chatGroup);
+    if (!structuredDeposits) chatGroup.after(depositGroup);
   }
 
   bookingForm.addEventListener('submit', () => {
@@ -169,7 +171,8 @@
     const chatInput = makeChatInput('ownerEditChatName');
     const depositLabel = makeGroupTitle('มัดจำ');
     const depositChoices = makeDepositChoices('ownerEditDeposit');
-    editNoteLabel.before(chatLabel, chatInput, depositLabel, depositChoices);
+    editNoteLabel.before(chatLabel, chatInput);
+    if (!structuredDeposits) editNoteLabel.before(depositLabel, depositChoices);
   }
 
   function populateEditor() {
@@ -210,8 +213,7 @@
     noteLabel.before(
       makeLabel('ownerSpecialChatName', 'ชื่อแชต (ไม่บังคับ)'),
       makeChatInput('ownerSpecialChatName'),
-      makeGroupTitle('มัดจำ'),
-      makeDepositChoices('ownerSpecialDeposit')
+      ...(!structuredDeposits ? [makeGroupTitle('มัดจำ'),makeDepositChoices('ownerSpecialDeposit')] : [])
     );
 
     form.addEventListener('submit', () => {
@@ -259,9 +261,10 @@
       let extra = detail.querySelector('.owner-booking-extras');
       const parts = [];
       if (parsed.chatName) parts.push(`ชื่อแชต: ${parsed.chatName}`);
-      if (parsed.deposit) {
+      if (parsed.deposit && !structuredDeposits) {
         parts.push(`มัดจำ: ${parsed.deposit === 'yes' ? 'ใช่' : 'ไม่'}`);
       }
+      if (structuredDeposits && booking.stylist === 'Sindy' && !booking.deposit && parsed.deposit === 'yes') parts.push('มัดจำเดิม: ใช่ (ไม่มียอดบันทึก)');
       const display = parts.join(' · ');
 
       if (!display) {
