@@ -47,3 +47,26 @@ jobs:
               grep -F '<pre id="result">V61_UI_PASS</pre>' /tmp/v61-ui.html || { grep '<pre id="result">' /tmp/v61-ui.html; exit 1; }
             done
           done
+      - name: V7 deposit browser regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          browser=$(command -v google-chrome || command -v chromium)
+          for size in 390,844 1280,900; do
+            "$browser" --headless --no-sandbox --disable-gpu --virtual-time-budget=10000 --window-size="$size" --dump-dom "file://$PWD/test/fixtures/v7-sindy-deposit.html" > /tmp/v7-ui.html
+            grep -F '<pre id="result">V7_UI_PASS</pre>' /tmp/v7-ui.html || { grep '<pre id="result">' /tmp/v7-ui.html; exit 1; }
+          done
+      - name: V7 disposable PostgreSQL integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -d --name v7-test-db -e POSTGRES_PASSWORD=fixture_only postgres:16
+          trap 'docker rm -f v7-test-db >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if docker exec v7-test-db pg_isready -U postgres -h 127.0.0.1; then break; fi
+            sleep 1
+          done
+          docker exec v7-test-db pg_isready -U postgres -h 127.0.0.1
+          for file in test/fixtures/v7-db-setup.sql db/v7-sindy-deposits.sql test/fixtures/v7-db-checks.sql; do
+            docker exec -i v7-test-db psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$file"
+          done
