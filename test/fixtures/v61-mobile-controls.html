@@ -1,0 +1,31 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="../../public/style.css"><link rel="stylesheet" href="../../public/liquid-glass.css"></head><body>
+<form id="bookingForm"></form>
+<div id="editOverlay" class="overlay"><div class="modal"><div class="modalBody"><h2>แก้ไข / เปลี่ยนคิว</h2><label for="editDate">วันที่</label><input id="editDate" type="date" value="2026-12-03"><label for="editTime">เวลา</label><select id="editTime"><option>13:00</option></select><input type="text" value="Sindy"></div></div></div>
+<dialog id="ownerSettingsDialog"><h2>ตั้งค่า</h2><div id="ownerSettingsActions"><div class="staff-settings-row"><label class="staff-settings-label" for="ownerAssistState"><strong>Assist</strong><span id="ownerAssistStatus" class="staff-settings-status">พักการรับคิว</span></label><input id="ownerAssistState" type="checkbox" role="switch" aria-label="เปิดรับคิว Assist" aria-describedby="ownerAssistStatus"></div></div></dialog><pre id="result">PENDING</pre>
+<script>
+try {
+ const check=(condition,message)=>{if(!condition)throw Error(message);};
+ const el=id=>document.getElementById(id);
+ const modal=document.querySelector('#editOverlay .modal');
+ const body=modal.querySelector('.modalBody');
+ const date=el('editDate'),time=el('editTime');
+ const rect=element=>element.getBoundingClientRect();
+ check(rect(modal).left>=-1&&rect(modal).right<=innerWidth+1,'modal bounds');
+ check(rect(date).left>=rect(body).left&&rect(date).right<=rect(body).right,'date inside modal');
+ check(Math.abs(rect(date).right-rect(time).right)<2,'date and time aligned');
+ check(rect(date).height>=49&&rect(time).height>=49,'control height');
+ check(body.scrollWidth<=body.clientWidth+1,'no horizontal overflow');
+ check(date.value==='2026-12-03','native date value preserved');
+ el('editOverlay').classList.add('hidden');
+ const dialog=el('ownerSettingsDialog');dialog.showModal();
+ const toggle=el('ownerAssistState');
+ check(getComputedStyle(toggle).appearance==='none','custom switch');
+ check(rect(toggle).width===52&&rect(toggle).height===32,'switch dimensions');
+ const off=getComputedStyle(toggle).backgroundImage;
+ toggle.click();check(toggle.checked,'native keyboard/click behavior');
+ check(getComputedStyle(toggle).backgroundImage!==off,'checked knob moves');
+ toggle.click();check(!toggle.checked,'switch off');
+ check(rect(dialog).right<=innerWidth+1,'settings fits viewport');
+ dialog.close();el('result').textContent='V61_UI_PASS';
+}catch(e){el('result').textContent='V61_UI_FAIL: '+e.message;}
+</script></body></html>

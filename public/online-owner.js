@@ -391,6 +391,7 @@
     tab.hidden=!assistActive;card.hidden=!assistActive;
     document.querySelector('.summary').classList.toggle('assist-inactive',!assistActive);
     const state=$('ownerAssistState');if(state){state.checked=assistActive;state.setAttribute('aria-checked',String(assistActive));}
+    const status=$('ownerAssistStatus');if(status)status.textContent=assistActive?'เปิดรับคิว':'พักการรับคิว';
     document.dispatchEvent(new CustomEvent('adore:staff-settings',{detail:{assist_active:assistActive}}));
   }
   const settingsButton = $('ownerSettingsBtn');
@@ -404,13 +405,16 @@
 
   if(staffOptions){
     const section=document.createElement('div');section.className='staff-settings-row';
-    const label=document.createElement('label');label.htmlFor='ownerAssistState';label.textContent='Assist · เปิดรับคิว';
-    const toggle=document.createElement('input');toggle.type='checkbox';toggle.id='ownerAssistState';toggle.setAttribute('role','switch');toggle.disabled=true;
+    const label=document.createElement('label');label.htmlFor='ownerAssistState';label.className='staff-settings-label';
+    const staffName=document.createElement('strong');staffName.textContent='Assist';
+    const staffStatus=document.createElement('span');staffStatus.id='ownerAssistStatus';staffStatus.className='staff-settings-status';staffStatus.textContent='กำลังตรวจสอบสถานะ';
+    label.append(staffName,staffStatus);
+    const toggle=document.createElement('input');toggle.type='checkbox';toggle.id='ownerAssistState';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label','เปิดรับคิว Assist');toggle.setAttribute('aria-describedby','ownerAssistStatus');toggle.disabled=true;
     section.append(label,toggle);settingsActions.append(section);settingsButton.hidden=false;
     toggle.onchange=async()=>{
       const requested=toggle.checked;toggle.disabled=true;
       try{const data=await call('/owner/staff-settings',{method:'POST',body:JSON.stringify({assist_active:requested})});applyAssistSetting(data.assist_active);await loadBookings();showToast(requested?'เปิดรับคิว Assist แล้ว':'พักการรับคิว Assist แล้ว','success');}
-      catch(e){toggle.checked=assistActive;showToast(e.message);}
+      catch(e){toggle.checked=assistActive;toggle.setAttribute('aria-checked',String(assistActive));showToast(e.message);}
       finally{toggle.disabled=false;}
     };
     applyAssistSetting(false);
