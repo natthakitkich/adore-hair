@@ -97,7 +97,7 @@ try{
   const v3p={...p,date:'2030-01-01',time:'17:00:00',name:'Synthetic v3'};
   const regular=await call(app,'/bookings',v3p,c3);assert.equal(regular.status,200);
   assert.ok(regular.body.id);assert.ok(!Object.hasOwn(regular.body,'online_request_id'));
-  const counts=await call(app,'/calendar-days',undefined,c3);assert.equal(counts.status,200);assert.equal(counts.body[v3p.date],1);
+  const counts=await call(app,'/calendar-days',undefined,c3);assert.equal(counts.status,200);assert.equal(counts.body[v3p.date],a3.body.bookings.length+1);
   const conflict3=await call(app,'/owner/special-bookings/direct',{...v3p,time:'17:30:00'},c3);assert.equal(conflict3.status,409);
   const direct3=await call(app,'/owner/special-bookings/direct',{...v3p,time:'09:30:00'},c3);assert.equal(direct3.status,201);
   const backup3=await db('service_role').rpc('adore_emergency_snapshot_v3',{backup_token:'a'.repeat(64),known_hash:null});
