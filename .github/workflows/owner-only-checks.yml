@@ -69,4 +69,16 @@ jobs:
           for file in integration/postgres-fixture.sql sql-review/pin-attempt-v1.sql sql-review/direct-special-v1.sql integration/postgres-checks.sql; do
             docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$file"
           done
-          echo "PASS SQL permissions, durable limits, expiry and direct special conflicts"
+          # Separate database sessions contend for the same booking lock.
+          payload_a='{"date":"2030-01-02","time":"10:00:00","stylist":"Bank","name":"Fixture A","gender":"male","duration_minutes":60}'
+          payload_b='{"date":"2030-01-02","time":"10:30:00","stylist":"Bank","name":"Fixture B","gender":"male","duration_minutes":60}'
+          docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "SET ROLE service_role; SELECT public.adore_direct_special_v1('$payload_a'::jsonb)->>'status';" > "$RUNNER_TEMP/direct-a.txt" &
+          pid_a=$!
+          docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "SET ROLE service_role; SELECT public.adore_direct_special_v1('$payload_b'::jsonb)->>'status';" > "$RUNNER_TEMP/direct-b.txt" &
+          pid_b=$!
+          wait "$pid_a"
+          wait "$pid_b"
+          cat "$RUNNER_TEMP/direct-a.txt" "$RUNNER_TEMP/direct-b.txt"
+          test "$(cat "$RUNNER_TEMP/direct-a.txt" "$RUNNER_TEMP/direct-b.txt" | grep -E '^(201|409)
+ | sort | paste -sd,)" = "201,409"
+          echo "PASS SQL permissions, durable limits, expiry, and concurrent direct special conflicts"

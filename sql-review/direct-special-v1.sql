@@ -11,7 +11,7 @@ DECLARE
   tm time := (p->>'time')::time;
   dur integer := (p->>'duration_minutes')::integer;
   st text := p->>'stylist';
-  start_min integer;
+  slot_start integer;
   block_row public.adore_special_hours%ROWTYPE;
   created public.bookings%ROWTYPE;
 BEGIN
@@ -23,8 +23,8 @@ BEGIN
     OR length(coalesce(p->>'note','')) > 2000 THEN
     RAISE EXCEPTION 'Invalid booking' USING ERRCODE='22023';
   END IF;
-  start_min := extract(hour FROM tm)::integer*60 + extract(minute FROM tm)::integer;
-  IF start_min+dur > 1440 THEN
+  slot_start := extract(hour FROM tm)::integer*60 + extract(minute FROM tm)::integer;
+  IF slot_start+dur > 1440 THEN
     RETURN jsonb_build_object('status',400,'error','เวลานัดต้องจบภายในวันเดียวกัน');
   END IF;
   -- Same transaction lock as adore_command and adore_owner_command.
@@ -34,7 +34,7 @@ BEGIN
   END IF;
   SELECT * INTO block_row FROM public.adore_special_hours r
     WHERE r.date=d AND r.kind='closed' AND r.stylist=st
-      AND start_min>=r.start_min AND start_min<r.end_min ORDER BY r.start_min,r.id LIMIT 1;
+      AND slot_start>=r.start_min AND slot_start<r.end_min ORDER BY r.start_min,r.id LIMIT 1;
   IF FOUND THEN
     RETURN jsonb_build_object('status',409,'error','ช่วงเวลานี้ถูกปิดคิวไว้','code','STYLIST_BLOCKED',
       'block',jsonb_build_object('id',block_row.id,'start_min',block_row.start_min,
