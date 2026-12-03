@@ -4,12 +4,20 @@ const html=readFileSync('public/index.html','utf8');
 const boot=`<script>
 window.__v71Errors=[];window.addEventListener('error',e=>window.__v71Errors.push(e.message));
 window.__v71Requests=[];
+window.__v73Requests=[];window.__v73Mode='normal';
 window.fetch=async(input,options={})=>{
  const u=new URL(typeof input==='string'?input:input.url,location.href);
  const method=options.method||'GET';
  if(options.body)window.__v71Requests.push({path:u.pathname,method,body:JSON.parse(options.body)});
  let data={};
- if(u.pathname==='/owner/availability')data={bookings:[],pending:[],staff_settings:{assist_active:false}};
+ if(u.pathname==='/owner/free-slots'){
+  const staff=u.searchParams.get('staff'),gender=u.searchParams.get('gender'),start=u.searchParams.get('start'),days=Number(u.searchParams.get('days'));
+  window.__v73Requests.push({staff,gender,start,days});
+  if(window.__v73Mode==='error')return new Response(JSON.stringify({error:'ทดสอบการโหลดผิดพลาด'}),{status:503});
+  const range=Array.from({length:days},(_,i)=>{const date=new Date(start+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+i);return {date:date.toISOString().slice(0,10),times:['14:00:00','16:00:00']};});
+  data={staff,gender,start,end:range.at(-1).date,duration:staff==='Bank'&&gender==='female'?120:60,days:window.__v73Mode==='empty'?[]:range};
+ }
+ else if(u.pathname==='/owner/availability')data={bookings:[],pending:[],staff_settings:{assist_active:false}};
  else if(u.pathname==='/closed-days'||u.pathname==='/owner/requests'||u.pathname==='/owner/special-hours')data=[];
  return new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}});
 };
@@ -50,10 +58,47 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   $('editDepositYes').click();checkDepositColors(edit);
   $('closeEdit').click();await wait(10);openEditModal({...b,stylist:'Bank'});await wait(50);check(edit.hidden,'Bank edit hidden');$('closeEdit').click();
   $('shOpenSpecial').click();await wait(50);check(special.hidden,'Bank special hidden');$('shSpecialStylist').value='Sindy';$('shSpecialStylist').dispatchEvent(new Event('change',{bubbles:true}));check(!special.hidden&&$('specialDepositNo').getAttribute('aria-pressed')==='true','Sindy special no');$('specialDepositYes').click();check(!$('specialDepositSlip').parentElement.hidden,'special slip optional');checkDepositColors(special);
+  $('shSpecialClose').click();
+  await wait(30);
+  const opener=$('freeSlotsOpen'),dialog=$('freeSlotsDialog');
+  check(opener&&opener.parentElement===$('manageClosedDaysBtn').parentElement&&!dialog.open,'single calendar action, hidden dialog');
+  const prior=window.__v71Requests.length;
+  opener.click();await wait(60);
+  check(dialog.open&&window.__v73Requests.length>0,'auto-search on open');
+  check(!$('fsGenderRow').hidden&&!$('fsStaff').querySelector('[data-value=Assist]'),'Bank filters and suspended Assist');
+  check($('fsResults').querySelectorAll('.fs-day').length===5&&!$('fsMore').hidden,'progressive result display');
+  $('fsMore').click();check($('fsResults').querySelectorAll('.fs-day').length===7&&$('fsMore').hidden,'show further days');
+  $('fsGender').querySelector('[data-value=female]').click();await wait(60);
+  check(window.__v73Requests.at(-1).gender==='female'&&$('fsStatus').textContent.includes('120'),'female duration');
+  $('fsStaff').querySelector('[data-value=Sindy]').click();await wait(60);
+  check($('fsGenderRow').hidden&&window.__v73Requests.at(-1).staff==='Sindy'&&$('fsStatus').textContent.includes('60'),'Sindy without gender filter');
+  $('fsDays').querySelector('[data-value="14"]').click();await wait(60);check(window.__v73Requests.at(-1).days===14,'14 day range');
+  const rect=dialog.getBoundingClientRect();check(rect.width<=innerWidth+1&&rect.height<=innerHeight+1&&dialog.scrollWidth<=dialog.clientWidth+1,'dialog fits viewport');
+  check(color(dialog.querySelector('h2'))===primary&&color($('fsStart'))===primary,'dialog theme');
+  $('fsClose').click();await wait(30);check(!dialog.open&&window.__v71Requests.length===prior,'close is read only');
+  opener.click();await wait(50);
+  window.__v73Mode='error';$('fsDays').querySelector('[data-value="14"]').click();await wait(60);check(!$('fsRetry').hidden&&!$('fsResults').querySelector('button'),'error state does not show stale results');
+  window.__v73Mode='empty';$('fsRetry').click();await wait(60);check($('fsStatus').textContent.includes('ไม่พบ')&&!$('fsResults').querySelector('button'),'empty result');
+  window.__v73Mode='normal';$('fsDays').querySelector('[data-value="30"]').click();await wait(60);
+  const next=new Date(getTodayTH()+'T00:00:00Z');next.setUTCDate(next.getUTCDate()+1);const date=next.toISOString().slice(0,10);
+  $('fsStart').value=date;$('fsStart').dispatchEvent(new Event('change'));await wait(60);
+  $('fsGender').querySelector('[data-value=female]').click();await wait(60);
+  $('name').value='Synthetic Draft';window.confirm=()=>false;
+  const chosen=$('fsResults').querySelector('button[data-date="'+date+'"][data-time="16:00:00"]');
+  const originalDate=selectedDate;
+  // Explicitly switch gender before checking cancellation; existing form may have no gender yet.
+  document.querySelector('[name=gender][value=male]').checked=true;
+  chosen.click();await wait(50);check(dialog.open&&selectedDate===originalDate&&$('name').value==='Synthetic Draft','cancel preserves draft');
+  window.confirm=()=>true;chosen.click();await wait(200);
+  check(!dialog.open&&selectedDate===date&&selectedStylist==='Bank'&&document.querySelector('[name=gender][value=female]').checked&&$('time').value==='16:00:00','exact slot prefill');
+  check($('name').value==='Synthetic Draft'&&window.__v71Requests.length===prior,'prefill preserves name and never books');
+  opener.click();await wait(60);window.__v73Mode='empty';$('fsResults').querySelector('button').click();await wait(80);
+  check(dialog.open&&!$('fsRetry').hidden&&$('fsStatus').textContent.includes('ไม่ว่างแล้ว'),'stale result rejected');
+  $('fsClose').click();await wait(20);
   check(!window.__v71Errors.length,'runtime error: '+window.__v71Errors.join('; '));
   const themeResult=document.createElement('pre');themeResult.id='v72-theme';themeResult.textContent=dark?'dark':'light';$('v71-result').after(themeResult);$('v71-result').textContent='V71_FULL_PAGE_PASS';
  }catch(e){$('v71-result').textContent='V71_FULL_PAGE_FAIL: '+e.message;}
 })();
 </script>`;
-const output=html.replace('<html lang="th">','<html lang="th" data-login-mode="pin" data-owner-schema-v3="true" data-staff-policy="true" data-staff-options="true" data-sindy-deposits="true">').replace('</head>','<link rel="stylesheet" href="special-hours.css"><link rel="stylesheet" href="booking-timeline.css"><link rel="stylesheet" href="sindy-deposit.css"></head>').replace('<script src="app.js"></script>',boot+'<script src="app.js"></script>').replace('</body>','<script src="online-owner.js"></script><script src="special-hours.js"></script><script src="booking-timeline.js"></script><script src="sindy-deposit.js"></script>'+checks+'</body>');
+const output=html.replace('<html lang="th">','<html lang="th" data-login-mode="pin" data-owner-schema-v3="true" data-staff-policy="true" data-staff-options="true" data-sindy-deposits="true">').replace('</head>','<link rel="stylesheet" href="special-hours.css"><link rel="stylesheet" href="booking-timeline.css"><link rel="stylesheet" href="sindy-deposit.css"><link rel="stylesheet" href="free-slots.css"></head>').replace('<script src="app.js"></script>',boot+'<script src="app.js"></script>').replace('</body>','<script src="online-owner.js"></script><script src="special-hours.js"></script><script src="booking-timeline.js"></script><script src="sindy-deposit.js"></script><script src="free-slots.js"></script>'+checks+'</body>');
 writeFileSync('public/.v71-full-page-test.html',output);
