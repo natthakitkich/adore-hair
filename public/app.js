@@ -532,6 +532,7 @@ function bindStylistTabs() {
 
         selectedStylist =
           tab.dataset.tab;
+        document.dispatchEvent(new CustomEvent('adore:stylist-changed',{detail:{stylist:selectedStylist}}));
 
         renderTimeOptions();
         renderBookingAvailability();
