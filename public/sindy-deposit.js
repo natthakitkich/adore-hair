@@ -5,8 +5,11 @@ const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined
 const money=n=>(Number(n)/100).toLocaleString('th-TH',{maximumFractionDigits:2});
 function panel(prefix,anchor,staff,kind){
   const box=el('fieldset');box.className='deposit-panel';box.hidden=true;
-  const title=el('legend','การมัดจำ · Sindy');box.append(title);
-  const status=el('select');status.id=prefix+'Status';status.setAttribute('aria-label','สถานะมัดจำ');
+  const title=el('legend','มัดจำ');box.append(title);
+  const status=el('select');status.id=prefix+'Status';status.hidden=true;status.setAttribute('aria-hidden','true');
+  const choices=el('div');choices.className='deposit-choices';choices.setAttribute('role','group');choices.setAttribute('aria-label','ได้รับมัดจำแล้วหรือไม่');
+  const buttons={};for(const [value,text] of [['none','ไม่'],['paid','ใช่']]){const b=el('button',text);b.type='button';b.className='deposit-choice';b.id=prefix+(value==='paid'?'Yes':'No');b.onclick=()=>{status.value=value;status.dispatchEvent(new Event('change'));};buttons[value]=b;choices.append(b);}
+  const legacy=el('small');legacy.className='deposit-legacy';
   const amount=el('input');amount.id=prefix+'Amount';amount.type='text';amount.inputMode='decimal';amount.placeholder='0.00';amount.maxLength=12;
   const file=el('input');file.type='file';file.accept='image/*';file.id=prefix+'Slip';
   const amountRow=el('div');const label=el('label','ยอดมัดจำ (บาท)');label.htmlFor=amount.id;amountRow.append(label,amount);
@@ -16,12 +19,15 @@ function panel(prefix,anchor,staff,kind){
   const view=el('a','ดูสลิปเดิม');view.target='_blank';view.rel='noopener noreferrer';view.className='deposit-view';view.hidden=true;
   const remove=el('button','ลบสลิปเดิม');remove.type='button';remove.className='ghost';remove.hidden=true;
   const clear=el('button','ยกเลิกรูปที่เลือก');clear.type='button';clear.className='ghost';clear.hidden=true;
-  slipRow.append(fileLabel,file,note,clear);box.append(status,amountRow,slipRow,view,remove,message);
+  slipRow.append(fileLabel,file,note,clear);box.append(status,choices,legacy,amountRow,slipRow,view,remove,message);
   anchor.before(box);
   let current=null, image=null, reading=false, failure=false, removed=false, generation=0, lastStaff=null;
   function render(){
     box.hidden=staff()!=='Sindy';if(box.hidden)return;
-    amountRow.hidden=!['pending','paid'].includes(status.value);
+    for(const [value,button] of Object.entries(buttons))button.setAttribute('aria-pressed',String(status.value===value));
+    legacy.hidden=!['unrecorded','pending'].includes(status.value);
+    legacy.textContent=status.value==='pending'?'คิวเดิม: รอมัดจำ '+money(current?.deposit?.amount_satang||0)+' บาท · เลือกใช่หรือไม่เมื่อต้องการเปลี่ยนสถานะ':'คิวเดิม: ยังไม่มีข้อมูลมัดจำในระบบใหม่';
+    amountRow.hidden=status.value!=='paid';
     slipRow.hidden=status.value!=='paid';
     view.hidden=!current?.deposit?.has_slip||removed;
     remove.hidden=view.hidden;
@@ -31,16 +37,14 @@ function panel(prefix,anchor,staff,kind){
   function reset(booking=null){
     current=booking;removed=false;clearFile();
     const d=booking?.deposit;
-    const choices=kind==='edit'&&!d?[['unrecorded','ยังไม่บันทึกมัดจำ']]:[];
-    choices.push(['pending','รอชำระมัดจำ'],['paid','ได้รับมัดจำแล้ว'],['none','ไม่เรียกเก็บมัดจำ']);
-    status.replaceChildren(...choices.map(([v,t])=>new Option(t,v)));
-    status.value=d?.status||(kind==='edit'?'unrecorded':'pending');
+    status.replaceChildren(...[['unrecorded','เดิม'],['pending','รอมัดจำเดิม'],['paid','ใช่'],['none','ไม่']].map(([v,t])=>new Option(t,v)));
+    status.value=d?.status||(kind==='edit'?'unrecorded':'none');
     amount.value=d?.amount_satang?String(d.amount_satang/100):'';
     if(booking?.id)view.href='/owner/deposits/'+encodeURIComponent(booking.id)+'/slip';else view.removeAttribute('href');
     lastStaff=staff();render();
   }
   function sync(){if(staff()!==lastStaff){reset();}else render();}
-  status.onchange=()=>{if(status.value!=='paid')clearFile();render();};
+  status.onchange=()=>{if(status.value!=='paid'){clearFile();if(current?.deposit?.has_slip&&!removed){if(window.confirm('เปลี่ยนเป็นไม่มัดจำและลบสลิปเดิมเมื่อบันทึกคิว?'))removed=true;else status.value='paid';}}else{removed=false;}render();};
   clear.onclick=clearFile;
   remove.onclick=()=>{if(window.confirm('ยืนยันลบหลักฐานการโอนเดิมเมื่อบันทึกคิว?')){removed=true;message.textContent='จะลบสลิปเดิมเมื่อบันทึก';render();}};
   file.onchange=async()=>{
@@ -62,7 +66,7 @@ function panel(prefix,anchor,staff,kind){
     finally{if(token===generation){reading=false;render();}}
   };
   function payload(){
-    if(staff()!=='Sindy'||status.value==='unrecorded')return undefined;
+    if(staff()!=='Sindy'||['unrecorded','pending'].includes(status.value))return undefined;
     if(reading||failure)throw Error('กรุณารอให้สลิปพร้อม หรือยกเลิกรูปที่เลือก');
     let cents=0;
     if(status.value!=='none'){
