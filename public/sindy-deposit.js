@@ -47,8 +47,8 @@ function panel(prefix,anchor,staff,kind){
     const selected=file.files?.[0];const token=++generation;image=null;failure=false;reading=Boolean(selected);message.textContent=reading?'กำลังเตรียมรูปภาพ…':'';render();if(!selected)return;
     try{
       if(selected.size>20*1024*1024)throw Error('รูปภาพใหญ่เกิน 20 MB');
-      const url=URL.createObjectURL(selected);
-      try{
+      const url=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('ไม่สามารถอ่านไฟล์'));reader.readAsDataURL(selected);});
+      {
         const img=new Image();img.src=url;await img.decode();
         if(!img.naturalWidth||!img.naturalHeight)throw Error('ไม่สามารถอ่านรูปภาพ');
         const canvas=el('canvas');const scale=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight));
@@ -57,7 +57,7 @@ function panel(prefix,anchor,staff,kind){
         let data='';for(const quality of [.9,.82,.72,.62,.5,.4]){data=canvas.toDataURL('image/jpeg',quality).split(',')[1]||'';if(data.length<=682668&&Math.floor(data.length*3/4)-(data.endsWith('==')?2:data.endsWith('=')?1:0)<=512000)break;}
         if(!data||data.length>682668||Math.floor(data.length*3/4)>512002)throw Error('รูปภาพยังใหญ่เกิน 500 KB กรุณาเลือกรูปใหม่');
         if(token!==generation)return;image=data;removed=false;message.textContent='เตรียมสลิปแล้ว พร้อมบันทึก';
-      }finally{URL.revokeObjectURL(url);}
+      }
     }catch(e){if(token!==generation)return;failure=true;message.textContent=e.message||'ไม่สามารถเตรียมรูปภาพ กรุณาเลือก JPEG หรือ PNG';}
     finally{if(token===generation){reading=false;render();}}
   };
@@ -107,5 +107,5 @@ window.adoreDepositLabel=label;
 document.addEventListener('adore:timeline-ready',e=>{
   for(const b of e.detail.rows){const text=label(b);if(!text)continue;const card=[...document.querySelectorAll('.booking-card')].find(c=>c.dataset.id===String(b.id));if(!card)continue;const tag=el('div',text);tag.className='deposit-tag';tag.dataset.status=b.deposit?.status||'unknown';card.querySelector('.card-sub')?.after(tag);}
 });
-document.addEventListener('adore:login-required',()=>{main.reset();special.reset();edit.reset();});
+document.addEventListener('adore:login-required',()=>{main.reset();special.reset();edit.reset();edit.box.hidden=true;document.querySelectorAll('.deposit-tag').forEach(x=>x.remove());});
 })();
