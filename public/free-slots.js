@@ -34,7 +34,7 @@ function renderFilters(){
  start.disabled=applying;close.disabled=applying;
 }
 function setBusy(value){applying=value;renderFilters();results.querySelectorAll('button').forEach(b=>b.disabled=value);more.disabled=value;retry.disabled=value;}
-function resetResults(){rows=[];visible=5;results.replaceChildren();more.hidden=true;retry.hidden=true;}
+function resetResults(){rows=[];visible=5;results.replaceChildren();results.removeAttribute('aria-busy');more.hidden=true;retry.hidden=true;}
 function renderResults(){
  results.replaceChildren();
  rows.slice(0,visible).forEach(day=>{
@@ -130,7 +130,7 @@ retry.onclick=()=>void search();
 close.onclick=()=>{if(!applying)dialog.close();};
 dialog.addEventListener('cancel',e=>{if(applying)e.preventDefault();});
 dialog.addEventListener('click',e=>{if(e.target===dialog&&!applying){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
-dialog.addEventListener('close',()=>{serial++;controller?.abort();controller=null;applying=false;resetResults();status.textContent='';});
+dialog.addEventListener('close',()=>{if(dialog.open)return;serial++;controller?.abort();controller=null;applying=false;resetResults();status.textContent='';});
 document.addEventListener('adore:login-required',()=>{if(dialog.open)dialog.close();});
 document.addEventListener('adore:staff-settings',()=>{if(dialog.open&&!applying&&staff==='Assist'&&!window.adoreStaffOptions.assistActive()){staff='Bank';renderFilters();void search();}else if(dialog.open&&!applying)renderFilters();});
 })();
