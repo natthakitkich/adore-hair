@@ -81,3 +81,25 @@ jobs:
           cat "$RUNNER_TEMP/direct-a.txt" "$RUNNER_TEMP/direct-b.txt"
           test "$(cat "$RUNNER_TEMP/direct-a.txt" "$RUNNER_TEMP/direct-b.txt" | grep -xE '201|409' | sort | paste -sd, -)" = "201,409"
           echo "PASS SQL permissions, durable limits, expiry, and concurrent direct special conflicts"
+
+  dependency-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Resolve production dependencies
+        run: |
+          node --version
+          npm --version
+          if test -f package-lock.json; then
+            npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+          else
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+            npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+          fi
+          npm ls --omit=dev --depth=0
+          node --input-type=module -e 'import fs from "node:fs"; const l=JSON.parse(fs.readFileSync("package-lock.json","utf8")); console.log("LOCKFILE_JSON:"+JSON.stringify(l));'
+      - name: Audit production dependency tree
+        run: npm audit --omit=dev --audit-level=high

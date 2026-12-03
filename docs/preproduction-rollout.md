@@ -8,7 +8,8 @@ Read-only production preflight: 340 bookings, 0 pending online requests. Neither
 - Verify Google Apps Script destination, last successful snapshot, scheduled trigger, and restore into an isolated database; no customer data in repository or logs. Check existing 60-day retention; keep it unchanged.
 - Identify actual Render service, deploy branch, auto-deploy setting, HTTPS custom domain, APP_URL, proxy topology and rollback image/commit. Do not copy secret values to chat. Keep default Express trust proxy off until trusted hop topology verified.
 - Verify staging Supabase credentials are isolated and new RPCs exposed only to service_role. Verify no production customer rows used. Check any external LINE integrations; application blocks public endpoints but external provider settings are not verified.
-- Check npm resolved dependencies and audit advisories; pin lockfile in separately reviewed change if needed.
+- CI resolves and audits production dependencies. Review results and commit generated lockfile; use npm ci for approved deployments. Do not automatically run npm audit fix --force.
+- Render currently uses main with on-commit auto-deploy, npm install / npm start, one Starter instance in Singapore, TCP health check; live commit 2931743, deploy dep-dbm1f5bncjis738mlgjg (read-only audit 2026-12-03). Do not change Render without approval. Candidate /health is a lightweight liveness check, not a database-readiness probe. Set HTTP health path only after candidate is live and verified.
 
 ## Proposed rollout order (requires later approval)
 1. Record current deployed commit/config metadata, verify encrypted backup and actual isolated restore. Freeze competing deploys and agree a maintenance window.

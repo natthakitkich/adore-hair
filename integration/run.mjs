@@ -15,12 +15,12 @@ async function freePort(){
   const s=createServer();s.listen(0,'127.0.0.1');await once(s,'listening');
   const port=s.address().port;await new Promise(r=>s.close(r));return port;
 }
-async function startApp(cwd,pin=false,atomic=false){
+async function startApp(cwd,pin=false,atomic=false,trusted=''){
   const fixture=await startFixture();
   const port=await freePort();
   const url='http://127.0.0.1:'+port;
   // Deliberately do not inherit any production credentials.
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{})};
+  const env={PATH:process.env.PATH,HOME:process.env.HOME,PORT:String(port),APP_URL:url,SUPABASE_URL:fixture.url,SUPABASE_SERVICE_ROLE_KEY:'fixture-key-not-a-real-credential',OWNER_PASSWORD:PASSWORD,SESSION_SECRET:SECRET,...(pin?{OWNER_PIN:PIN}:{}),...(atomic?{ATOMIC_SPECIAL_BOOKING:'true'}:{}),...(trusted?{TRUSTED_PROXY_CIDRS:trusted}:{})};
   const child=spawn(process.execPath,['server.js'],{cwd,env,stdio:['ignore','pipe','pipe']});
   let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
   const stop=async()=>{if(child.exitCode===null){child.kill();await once(child,'exit');}await fixture.close();};
@@ -156,10 +156,35 @@ async function pinAndAPI(cwd,atomic){
     console.log('PASS actual Express authentication, retired routes, availability and conflict rejection');
   }finally{await app.stop();}
 }
+async function healthAndProxy(cwd, trusted) {
+  const app=await startApp(cwd,true,false,trusted);
+  try {
+    const before=app.fixture.requests.length;
+    const health=await fetch(app.url+'/health');
+    assert.equal(health.status,200);
+    assert.deepEqual(await health.json(),{status:'ok'});
+    assert.equal(health.headers.get('cache-control'),'no-store');
+    assert.equal(health.headers.get('set-cookie'),null);
+    assert.equal(app.fixture.requests.length,before,'Health must not touch DB');
+    // These are fixture-only forwarded values. Compare pseudonymous RPC keys.
+    const login=async forwarded=>json(app.url,'/owner/login',{method:'POST',headers:{'X-Forwarded-For':forwarded},body:JSON.stringify({password:PIN})});
+    assert.equal((await login('198.51.100.9, 203.0.113.7')).status,200);
+    assert.equal((await login('198.51.100.10, 203.0.113.7')).status,200);
+    assert.equal((await login('198.51.100.10, 203.0.113.8')).status,200);
+    const keys=app.fixture.requests.filter(r=>r.pinClient).map(r=>r.pinClient);
+    assert.equal(keys.length,3);
+    assert.equal(keys[0],keys[1],'Untrusted left-hand header must not change identity');
+    if(trusted)assert.notEqual(keys[1],keys[2],'Verified peer passes nearest client address');
+    else assert.equal(keys[1],keys[2],'Default ignores forwarded header');
+    console.log('PASS health and proxy mode '+(trusted?'explicit allowlist':'disabled'));
+  }finally{await app.stop();}
+}
 const candidate=resolve('.');
 const baseline=process.env.ADORE_BASELINE;
 assert.ok(baseline,'ADORE_BASELINE must point to isolated baseline checkout');
 await mkdir('test-results',{recursive:true});
+await healthAndProxy(candidate,'');
+await healthAndProxy(candidate,'127.0.0.1,::1');
 await pinAndAPI(candidate,false);
 await pinAndAPI(candidate,true);
 const browser=await chromium.launch({headless:true});

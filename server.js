@@ -9,6 +9,7 @@ import {
 } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { createPinGuard, isFourDigitPin } from './lib/pin-auth.js';
+import { parseTrustedProxies } from './lib/trusted-proxy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -67,6 +68,7 @@ const checkPin = PIN_MODE ? createPinGuard({
 }) : null;
 
 app.disable('x-powered-by');
+app.set('trust proxy', parseTrustedProxies(process.env.TRUSTED_PROXY_CIDRS || ''));
 
 app.use(express.json({
   limit: '1mb'
@@ -89,6 +91,12 @@ app.use((req, res, next) => {
   }
 
   next();
+});
+
+// Liveness only: no Supabase access, session renewal, or customer information.
+app.get('/health', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({ status: 'ok' });
 });
 
 function same(a, b) {

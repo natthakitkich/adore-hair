@@ -34,6 +34,7 @@ export async function startFixture() {
       const raw = Buffer.concat(chunks).toString();
       const body = raw ? JSON.parse(raw) : {};
       if(name==='rpc/adore_pin_attempt_v1'){
+        requests[requests.length-1].pinClient=body.p_client;
         if(pinFailures>=5)return send({status:429,retry_after:900});
         if(body.p_matches===true)return send({status:200});
         pinFailures++;return send({status:401});
