@@ -182,7 +182,8 @@
     return result;
   }
 
-  window.fetch = async (input, options = {}) => {
+  // Shared request helper for the owner scripts; never replace browser fetch.
+  ownerFetch = async (input, options = {}) => {
     const inputURL =
       typeof input === 'string' || input instanceof URL
         ? String(input)

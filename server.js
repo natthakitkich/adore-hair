@@ -405,7 +405,7 @@ async function sendOwnerPage(res) {
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/online.css"><link rel="stylesheet" href="/special-hours.css"></head>'
+    '<link rel="stylesheet" href="/special-hours.css"></head>'
   );
 
   html = html.replace(

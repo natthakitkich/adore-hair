@@ -228,7 +228,7 @@
      API HELPERS
   ========================= */
   async function api(url, options = {}) {
-    const response = await fetch(url, {
+    const response = await ownerFetch(url, {
       credentials: 'same-origin',
       ...options,
       headers: {

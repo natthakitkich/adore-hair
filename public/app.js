@@ -57,7 +57,10 @@ let editingBooking = null;
 let viewMonth = new Date(selectedDate).getMonth();
 let viewYear = new Date(selectedDate).getFullYear();
 
-/* Authentication is handled by online-owner.js via the server session API. */
+/* Owner operations are installed by online-owner.js before special-hours.js
+ * adds its existing special-hours decorators. Keep these classic-script bindings
+ * shared; event callbacks resolve them only after the scripts have loaded. */
+var loadBookings, renderTimeOptions, renderTable, generateEditTimeOptions, ownerFetch;
 
 /* =========================
    INIT
@@ -78,7 +81,7 @@ async function init() {
 ========================= */
 async function loadClosedDays() {
   try {
-    const res = await fetch(`${API}/closed-days`);
+    const res = await ownerFetch(`${API}/closed-days`);
 
     if (!res.ok) {
       throw new Error('Unable to load closed days');
@@ -142,7 +145,7 @@ async function getBookingCountForDate(date) {
   }
 
   try {
-    const res = await fetch(
+    const res = await ownerFetch(
       `${API}/bookings?date=${date}`
     );
 
@@ -157,7 +160,7 @@ async function getBookingCountForDate(date) {
 
 async function saveClosureState(date, shouldClose) {
   try {
-    const res = await fetch(
+    const res = await ownerFetch(
       shouldClose
         ? `${API}/closed-days`
         : `${API}/closed-days/${encodeURIComponent(date)}`,
@@ -269,7 +272,7 @@ closeClosure.onclick = () => {
 ========================= */
 async function loadCalendar() {
   try {
-    const res = await fetch(
+    const res = await ownerFetch(
       `${API}/calendar-days?t=${Date.now()}`,
       {
         cache: 'no-store',
@@ -516,19 +519,6 @@ nextMonthBtn.onclick = () => {
 /* =========================
    BOOKINGS
 ========================= */
-async function loadBookings() {
-  const res = await fetch(
-    `${API}/bookings?date=${selectedDate}`
-  );
-
-  bookings = await res.json();
-
-  renderSummary();
-  renderTimeOptions();
-  renderTable();
-  renderBookingAvailability();
-}
-
 function bindStylistTabs() {
   document
     .querySelectorAll('.tab')
@@ -547,33 +537,6 @@ function bindStylistTabs() {
         renderBookingAvailability();
       };
     });
-}
-
-function renderTimeOptions() {
-  timeSelect.innerHTML = '';
-
-  for (let h = 13; h <= 22; h++) {
-    const time =
-      `${String(h).padStart(2, '0')}:00:00`;
-
-    const booked = bookings.find(
-      booking =>
-        booking.time === time &&
-        booking.stylist === selectedStylist
-    );
-
-    const opt =
-      document.createElement('option');
-
-    opt.value = time;
-    opt.textContent = time.slice(0, 5);
-
-    if (booked) {
-      opt.disabled = true;
-    }
-
-    timeSelect.appendChild(opt);
-  }
 }
 
 /* =========================
@@ -639,7 +602,7 @@ bookingForm.onsubmit = async event => {
         .trim() || null
   };
 
-  const res = await fetch(
+  const res = await ownerFetch(
     `${API}/bookings`,
     {
       method: 'POST',
@@ -736,104 +699,6 @@ function renderSummary() {
 /* =========================
    TABLE
 ========================= */
-function renderTable() {
-  listEl.innerHTML = '';
-
-  bookings.forEach(booking => {
-    const card =
-      document.createElement('div');
-
-    card.className = 'booking-card';
-
-    card.innerHTML = `
-      <div class="card-main">
-        <div class="time-pill">
-          ${booking.time.slice(0, 5)}
-        </div>
-
-        <div class="card-main-info">
-          <span class="badge ${booking.stylist}">
-            ${booking.stylist}
-          </span>
-
-          ${booking.gender === 'male' ? '👨' : '👩'}
-        </div>
-
-        <button class="ghost toggle-detail">
-          ดู
-        </button>
-      </div>
-
-      <div class="card-sub">
-        ${booking.name}
-        ${
-          booking.service
-            ? ` · ${booking.service}`
-            : ''
-        }
-      </div>
-
-      <div class="card-detail">
-        ${
-          booking.phone
-            ? `
-              <a
-                href="tel:${booking.phone}"
-                class="phone-call"
-              >
-                โทร: ${booking.phone}
-              </a>
-            `
-            : `
-              <div class="muted">
-                ไม่มีเบอร์โทร
-              </div>
-            `
-        }
-
-        ${
-          booking.note
-            ? `
-              <div class="card-sub">
-                หมายเหตุ: ${booking.note}
-              </div>
-            `
-            : ''
-        }
-
-        <div class="card-actions">
-          <button class="ghost manage-btn">
-            จัดการ
-          </button>
-        </div>
-      </div>
-    `;
-
-    const toggleBtn =
-      card.querySelector('.toggle-detail');
-
-    toggleBtn.onclick = event => {
-      event.stopPropagation();
-
-      card.classList.toggle('expanded');
-
-      toggleBtn.textContent =
-        card.classList.contains('expanded')
-          ? 'ย่อ'
-          : 'ดู';
-    };
-
-    card
-      .querySelector('.manage-btn')
-      .onclick = event => {
-        event.stopPropagation();
-        openEditModal(booking);
-      };
-
-    listEl.appendChild(card);
-  });
-}
-
 /* =========================
    EDIT MODAL
 ========================= */
@@ -860,154 +725,6 @@ function openEditModal(booking) {
 
   editOverlay.classList.remove('hidden');
 }
-
-function generateEditTimeOptions(date) {
-  editTime.innerHTML = '';
-
-  for (let h = 13; h <= 22; h++) {
-    const time =
-      `${String(h).padStart(2, '0')}:00:00`;
-
-    const conflict = bookings.find(
-      booking =>
-        booking.date === date &&
-        booking.time === time &&
-        booking.stylist ===
-          editingBooking.stylist &&
-        booking.id !==
-          editingBooking.id
-    );
-
-    const opt =
-      document.createElement('option');
-
-    opt.value = time;
-    opt.textContent = time.slice(0, 5);
-
-    if (conflict) {
-      opt.disabled = true;
-    }
-
-    if (time === editingBooking.time) {
-      opt.selected = true;
-    }
-
-    editTime.appendChild(opt);
-  }
-}
-
-document
-  .getElementById('saveEdit')
-  .onclick = async () => {
-    const gender =
-      document.querySelector(
-        '[name=editGender]:checked'
-      )?.value;
-
-    /*
-     * ตรวจเฉพาะวันปิดทั้งระบบ
-     * วันปิดเฉพาะหน้าลูกค้า
-     * ยังสามารถย้ายคิวเข้าได้
-     */
-    if (
-      editDate.value !==
-        editingBooking.date &&
-      closedDays.has(editDate.value)
-    ) {
-      showToast(
-        'วันที่เลือกเป็นวันปิดร้าน กรุณาเลือกวันอื่น'
-      );
-
-      return;
-    }
-
-    const res = await fetch(
-      `${API}/bookings/${editingBooking.id}`,
-      {
-        method: 'PUT',
-
-        headers: {
-          'Content-Type': 'application/json'
-        },
-
-        body: JSON.stringify({
-          date: editDate.value,
-          time: editTime.value,
-          name: editName.value,
-          phone: editPhone.value,
-          gender,
-          service: editService.value,
-          note: editNote.value
-        })
-      }
-    );
-
-    if (res.status === 403) {
-      closedDays.add(editDate.value);
-
-      renderCalendar();
-
-      showToast(
-        'วันที่เลือกเป็นวันปิดร้าน กรุณาเลือกวันอื่น'
-      );
-
-      return;
-    }
-
-    if (res.status === 409) {
-      showToast(
-        'เวลานี้ถูกจองแล้ว'
-      );
-
-      return;
-    }
-
-    if (!res.ok) {
-      showToast(
-        'เกิดข้อผิดพลาด'
-      );
-
-      return;
-    }
-
-    showToast(
-      'บันทึกเรียบร้อยแล้ว'
-    );
-
-    editOverlay.classList.add('hidden');
-
-    loadBookings();
-    loadCalendar();
-  };
-
-document
-  .getElementById('deleteEdit')
-  .onclick = () => {
-    openConfirm({
-      title: 'ลบคิว',
-
-      message:
-        'ยืนยันการลบคิวนี้ใช่หรือไม่',
-
-      onConfirm: async () => {
-        await fetch(
-          `${API}/bookings/${editingBooking.id}`,
-          {
-            method: 'DELETE'
-          }
-        );
-
-        showToast(
-          'ลบคิวเรียบร้อยแล้ว'
-        );
-
-        editOverlay.classList.add('hidden');
-
-        loadBookings();
-        loadCalendar();
-      }
-    });
-  };
 
 document
   .getElementById('closeEdit')
