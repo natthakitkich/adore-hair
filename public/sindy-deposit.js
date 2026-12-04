@@ -123,8 +123,6 @@ ownerFetch=async function(input,options={}){
 };
 const label=b=>b.stylist!=='Sindy'?'':!b.deposit?'ยังไม่บันทึกมัดจำ':b.deposit.status==='none'?'ไม่เก็บมัดจำ':(b.deposit.status==='paid'?'มัดจำแล้ว ':'รอมัดจำ ')+money(b.deposit.amount_satang)+' บาท'+(b.deposit.has_slip?' · มีสลิป':'');
 window.adoreDepositLabel=label;
-document.addEventListener('adore:timeline-ready',e=>{
-  for(const b of e.detail.rows){const text=label(b);if(!text)continue;const card=[...document.querySelectorAll('.booking-card')].find(c=>c.dataset.id===String(b.id));if(!card)continue;const tag=el('div',text);tag.className='deposit-tag';tag.dataset.status=b.deposit?.status||'unknown';card.querySelector('.card-sub')?.after(tag);}
-});
+// List cards and Timeline use the same label during their own rendering.
 document.addEventListener('adore:login-required',()=>{main.reset();special.reset();edit.reset();edit.box.hidden=true;document.querySelectorAll('.deposit-tag').forEach(x=>x.remove());});
 })();
