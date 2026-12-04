@@ -612,6 +612,16 @@
         </div>
       `;
 
+      // Render the deposit label with every card, including special-hours re-renders.
+      const depositLabel = window.adoreDepositLabel?.(booking);
+      if (depositLabel) {
+        const tag = document.createElement('div');
+        tag.className = 'deposit-tag';
+        tag.dataset.status = booking.deposit?.status || 'unknown';
+        tag.textContent = depositLabel;
+        card.querySelector('.card-sub').after(tag);
+      }
+
       card.querySelector('.toggle-detail').onclick = event => {
         event.stopPropagation();
         card.classList.toggle('expanded');
