@@ -4,7 +4,7 @@ const html=readFileSync('public/index.html','utf8');
 const boot=`<script>
 window.__v71Errors=[];window.addEventListener('error',e=>window.__v71Errors.push(e.message));
 window.__v71Requests=[];
-window.__v73Requests=[];window.__v73Mode='normal';
+window.__v73Requests=[];window.__v73Mode='normal';window.__depositRows=[];window.__hoursDelay=0;
 window.fetch=async(input,options={})=>{
  const u=new URL(typeof input==='string'?input:input.url,location.href);
  const method=options.method||'GET';
@@ -17,7 +17,8 @@ window.fetch=async(input,options={})=>{
   const range=Array.from({length:days},(_,i)=>{const date=new Date(start+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+i);return {date:date.toISOString().slice(0,10),times:['14:00:00','16:00:00']};});
   data={staff,gender,start,end:range.at(-1).date,duration:staff==='Bank'&&gender==='female'?120:60,days:window.__v73Mode==='empty'?[]:range};
  }
- else if(u.pathname==='/owner/availability')data={bookings:[],pending:[],staff_settings:{assist_active:false}};
+ else if(u.pathname==='/owner/availability')data={bookings:window.__depositRows.filter(b=>b.date===u.searchParams.get('date')),pending:[],staff_settings:{assist_active:false}};
+ else if(u.pathname==='/owner/special-hours'){if(window.__hoursDelay)await new Promise(resolve=>setTimeout(resolve,window.__hoursDelay));data={shop_closed:false,rules:[]};}
  else if(u.pathname==='/closed-days'||u.pathname==='/owner/requests'||u.pathname==='/owner/special-hours')data=[];
  return new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}});
 };
@@ -95,6 +96,37 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   opener.click();await wait(60);window.__v73Mode='empty';$('fsResults').querySelector('button').click();await wait(80);
   check(dialog.open&&!$('fsRetry').hidden&&$('fsStatus').textContent.includes('ไม่ว่างแล้ว'),'stale result rejected');
   $('fsClose').click();await wait(20);
+  // Real loadBookings wrapper loads booking cards first and special-hours second.
+  const fixture=(id,stylist,time,deposit)=>({id,stylist,date:selectedDate,time,name:'Fixture '+id,gender:'female',service:'Test',duration_minutes:60,...(deposit?{deposit}:{})});
+  window.__depositRows=[fixture(101,'Sindy','13:00:00',{status:'paid',amount_satang:50000,has_slip:true}),fixture(102,'Sindy','14:00:00',{status:'none',amount_satang:0,has_slip:false}),fixture(103,'Sindy','15:00:00',{status:'pending',amount_satang:25000,has_slip:false}),fixture(104,'Sindy','16:00:00'),fixture(105,'Bank','17:00:00')];
+  const card=id=>document.querySelector('.booking-card[data-id="'+id+'"]');
+  const assertTag=(id,status,expected)=>{
+    const tags=card(id)?.querySelectorAll('.deposit-tag');
+    check(tags?.length===1,'deposit card '+id+' must contain exactly one tag');
+    const tag=tags[0];
+    check(tag.dataset.status===status&&tag.textContent===expected,'wrong deposit tag '+id+' '+tag.textContent);
+    check(tag.parentElement===card(id)&&tag.previousElementSibling.classList.contains('card-sub')&&getComputedStyle(tag).display!=='none'&&tag.getBoundingClientRect().height>0,'deposit visible outside collapsed detail '+id);
+    if(status==='paid')check(color(tag)===colorProbe(),'paid color');
+  };
+  function colorProbe(){const p=document.createElement('span');p.style.color='var(--sg-low-text)';document.body.append(p);const c=color(p);p.remove();return c;}
+  const checkCards=()=>{
+    assertTag(101,'paid','มัดจำแล้ว 500 บาท · มีสลิป');
+    assertTag(102,'none','ไม่เก็บมัดจำ');
+    assertTag(103,'pending','รอมัดจำ 250 บาท');
+    assertTag(104,'unknown','ยังไม่บันทึกมัดจำ');
+    check(card(105)&&!card(105).querySelector('.deposit-tag'),'Bank no tag');
+  };
+  window.__hoursDelay=100;
+  const loading=loadBookings();await wait(30);checkCards();await loading;checkCards();
+  card(101).querySelector('.toggle-detail').click();check(card(101).classList.contains('expanded'),'expand card');
+  await loadBookings();checkCards();check(card(101).classList.contains('expanded'),'expanded retained on refresh');
+  renderTable();checkCards();
+  const timeline=[...document.querySelectorAll('.tl-toggle')].find(b=>b.textContent==='Timeline');
+  timeline.click();check(document.querySelector('[data-booking-id="101"] .tl-book-tag')?.textContent.includes('500'),'timeline deposit retained');
+  [...document.querySelectorAll('.tl-toggle')].find(b=>b.textContent==='รายการคิว').click();checkCards();
+  window.__depositRows[0].deposit={status:'paid',amount_satang:75000,has_slip:false};await loadBookings();assertTag(101,'paid','มัดจำแล้ว 750 บาท');
+  window.__depositRows=[];await loadBookings();check(!document.querySelector('.deposit-tag'),'old tags removed when no bookings');
+  window.__hoursDelay=0;
   check(!window.__v71Errors.length,'runtime error: '+window.__v71Errors.join('; '));
   const themeResult=document.createElement('pre');themeResult.id='v72-theme';themeResult.textContent=dark?'dark':'light';$('v71-result').after(themeResult);$('v71-result').textContent='V71_FULL_PAGE_PASS';
  }catch(e){$('v71-result').textContent='V71_FULL_PAGE_FAIL: '+e.message;}
