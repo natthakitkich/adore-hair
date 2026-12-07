@@ -16,7 +16,7 @@ let busy=false,serial=0;
 async function api(path,post=false){const res=await ownerFetch('/owner/meta-inbox/'+path,{cache:'no-store',...(post?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{})});const data=await res.json().catch(()=>null);if(!res.ok)throw Error(data?.error||'ทำรายการไม่สำเร็จ');return data;}
 function error(e){status.textContent=e.message||'ทำรายการไม่สำเร็จ';}
 async function refresh(){
- const id=++serial;controls.replaceChildren();list.replaceChildren();review.replaceChildren();status.textContent='กำลังตรวจสอบการเชื่อมต่อ…';
+ const id=++serial;controls.replaceChildren();list.hidden=false;list.replaceChildren();review.replaceChildren();status.textContent='กำลังตรวจสอบการเชื่อมต่อ…';
  try{
  const data=await api('status');if(id!==serial||!dialog.open)return;
  if(!data.configured){status.textContent='ยังไม่ได้ตั้งค่าการเชื่อม Meta สำหรับร้าน';return;}
@@ -41,7 +41,7 @@ async function refresh(){
  }catch(e){if(id===serial)error(e);}
 }
 async function scan(){
- if(busy||!dialog.open)return;busy=true;const id=++serial;list.replaceChildren();review.replaceChildren();status.textContent='กำลังค้นหาข้อความที่อาจเกี่ยวกับการจอง…';
+ if(busy||!dialog.open)return;busy=true;const id=++serial;list.hidden=false;list.replaceChildren();review.replaceChildren();status.textContent='กำลังค้นหาข้อความที่อาจเกี่ยวกับการจอง…';
  try{
  const data=await api('candidates');if(id!==serial||!dialog.open)return;
  status.textContent='พบ '+data.candidates.length+' รายการที่ควรตรวจสอบ · '+data.limit;
@@ -65,7 +65,7 @@ function openReview(c){
  for(const m of c.excerpt||[]){const t=el('p',m.text,'meta-inbox-excerpt');review.append(t);}
  if(c.ambiguous)review.append(el('p','พบหลายค่าที่อาจขัดกัน กรุณาตรวจบทสนทนาต้นฉบับ','meta-inbox-warning'));
  if(c.possible_existing?.length)review.append(el('p','พบคิวที่อาจซ้ำ: '+c.possible_existing.map(b=>'#'+b.id+' '+b.date+' '+String(b.time).slice(0,5)+' '+b.stylist).join(' · '),'meta-inbox-warning'));
- const form=el('form',undefined,'meta-inbox-draft'),inputs={};
+ const form=el('form',undefined,'meta-inbox-draft'),inputs={};form.addEventListener('submit',event=>event.preventDefault());
  for(const [key,label,type] of [['name','ชื่อลูกค้า','text'],['phone','เบอร์โทร','tel'],['date','วันที่นัด','date'],['time','เวลานัด','time'],['service','บริการ','text']]){
   const field=el('label',label),input=el('input');input.type=type;input.value=c.suggested[key]||'';input.maxLength=200;field.append(input);form.append(field);inputs[key]=input;
  }
@@ -81,7 +81,7 @@ function openReview(c){
   if(draft.date<getTodayTH()){error(Error('ไม่สามารถนำคิวในอดีตไปจองใหม่'));return;}
   if(staff.value==='Bank'&&draft.service!==(gender.value==='male'?'ตัดผมชาย':'ตัดผมหญิง')){error(Error('บริการของ Bank ต้องตรงกับเพศลูกค้า'));return;}
   const tab=document.querySelector('.tab[data-tab="'+staff.value+'"]');if(!tab||tab.hidden){error(Error('ไม่พบช่างที่เลือก'));return;}
-  if(['name','phone','note','service','depositAmount'].some(id=>$(id)?.value?.trim())||$('depositSlip')?.files?.length){if(!confirm('มีข้อมูลที่กำลังกรอกอยู่ ต้องการแทนที่ด้วยร่างจากแชตหรือไม่?'))return;}
+  if(['name','phone','note','depositAmount'].some(id=>$(id)?.value?.trim())||($('serviceChoice')&&!$('serviceChoice').hidden&&$('serviceChoice').value)||$('depositStatus')?.value==='paid'||$('depositSlip')?.files?.length){error(Error('มีคิวที่กำลังกรอกอยู่ กรุณาบันทึกหรือยกเลิกร่างเดิมก่อนนำเข้าข้อมูล'));return;}
   if(c.possible_existing?.length&&!confirm('พบคิวที่อาจซ้ำ กรุณายืนยันว่าได้ตรวจสอบแล้วก่อนนำไปกรอก'))return;
   busy=true;apply.disabled=true;const token=++serial;
   try{
