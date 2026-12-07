@@ -666,7 +666,7 @@ app.get(
 // Public policy documents: no owner session or customer data needed.
 for (const [url, file] of [['/privacy','privacy.html'],['/terms','terms.html'],['/data-deletion','data-deletion.html']]) {
   // Do not publish unapproved drafts, including their direct static filenames.
-  app.get([url,'/'+file], (_req,res)=>process.env.OWNER_POLICY_PUBLISHED==='true'?res.sendFile(path.join(PUBLIC_DIR,file)):res.status(404).send('เอกสารยังไม่เผยแพร่'));
+  app.get([url,'/'+file], (_req,res)=>process.env.OWNER_POLICY_PUBLISHED==='true'?res.sendFile(path.resolve(PUBLIC_DIR,'../docs/policy-drafts',file)):res.status(404).send('เอกสารยังไม่เผยแพร่'));
 }
 
 // Retired customer booking and LINE endpoints remain explicitly unavailable.
