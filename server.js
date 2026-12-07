@@ -14,6 +14,7 @@ import { createPinGuard, isFourDigitPin } from './lib/pin-auth.js';
 import { parseTrustedProxies } from './lib/trusted-proxy.js';
 import { createManagedSessions, deviceLabel } from './lib/managed-sessions.js';
 import { securityHeaders } from './lib/security-headers.js';
+import { metaSettings, makeMetaInbox } from './lib/meta-inbox-v9.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -24,6 +25,8 @@ const APP_URL = new URL(
   process.env.APP_URL || 'http://localhost:3000'
 );
 
+const META_INBOX = metaSettings(process.env,APP_URL);
+const metaInbox=makeMetaInbox({settings:META_INBOX});
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '';
 const OWNER_PIN = process.env.OWNER_PIN || '';
 const PIN_MODE = OWNER_PIN !== '';
@@ -490,6 +493,22 @@ app.post('/owner/logout', route(async (req, res) => {
 }));
 
 // Audit records are metadata only. Cursor is an opaque decimal string, not a JS number.
+// Opt-in pilot. OAuth callback only records a short-lived authorization code;
+ // exchanging it requires the same authenticated owner session, not a cross-site cookie.
+if(META_INBOX.enabled&&MANAGED_SESSIONS){
+ const sessionKey=req=>req.managedSession?.key;
+ app.get('/owner/meta-inbox/status',owner,route(async(req,res)=>res.json(metaInbox.status(sessionKey(req)))));
+ app.post('/owner/meta-inbox/start',owner,limit('meta-start',5,60000),route(async(req,res)=>res.json(metaInbox.start(sessionKey(req)))));
+ app.get('/owner/meta-inbox/callback',limit('meta-callback',30,60000),(req,res)=>{
+  res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');
+  const ok=metaInbox.callback(req.query);
+  res.status(ok?200:400).type('html').send(ok?'<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adore Hair</title><h2>ได้รับการอนุญาตแล้ว</h2><p>ปิดแท็บนี้และกลับไปที่ Adore Hair แล้วกดตรวจสอบการเชื่อมต่อ</p></html>':'<!doctype html><html lang="th"><meta charset="utf-8"><title>Adore Hair</title><h2>ไม่ได้รับการอนุญาต หรือคำขอหมดอายุ</h2><p>กลับไปที่ Adore Hair เพื่อเริ่มเชื่อมต่ออีกครั้ง</p></html>');
+ });
+ app.post('/owner/meta-inbox/finish',owner,limit('meta-finish',12,60000),route(async(req,res)=>res.json(await metaInbox.finish(sessionKey(req)))));
+ app.post('/owner/meta-inbox/disconnect',owner,route(async(req,res)=>res.json(metaInbox.disconnect(sessionKey(req)))));
+ app.get('/owner/meta-inbox/candidates',owner,limit('meta-read',4,60000),route(async(req,res)=>res.json(await metaInbox.candidates(sessionKey(req)))));
+}
+
 app.get('/owner/audit', owner, route(async (req, res) => {
   if (!BOOKING_AUDIT) throw problem('ระบบประวัติคิวยังไม่เปิดใช้งาน', 404);
   const before = req.query.before;
@@ -585,12 +604,12 @@ async function sendOwnerPage(res) {
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (STAFF_OPTIONS ? '<link rel="stylesheet" href="/free-slots.css">' : '') + (DEPOSITS ? '<link rel="stylesheet" href="/sindy-deposit.css">' : '') + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '<link rel="stylesheet" href="/owner-popup-close.css"></head>'
+    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (STAFF_OPTIONS ? '<link rel="stylesheet" href="/free-slots.css">' : '') + (DEPOSITS ? '<link rel="stylesheet" href="/sindy-deposit.css">' : '') + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '<link rel="stylesheet" href="/owner-popup-close.css">' + (META_INBOX.enabled&&MANAGED_SESSIONS?'<link rel="stylesheet" href="/meta-inbox-v9.css">':'') + '</head>'
   );
 
   html = html.replace(
     /<\/body\s*>/i,
-    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + (STAFF_OPTIONS ? '<script src="/free-slots.js"></script>' : '') + (HISTORY_V8 ? '<script src="/customer-history-v8.js"></script>' : '') + '<script src="/owner-popup-close.js"></script></body>'
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + (STAFF_OPTIONS ? '<script src="/free-slots.js"></script>' : '') + (HISTORY_V8 ? '<script src="/customer-history-v8.js"></script>' : '') + '<script src="/owner-popup-close.js"></script>' + (META_INBOX.enabled&&MANAGED_SESSIONS?'<script src="/meta-inbox-v9.js"></script>':'') + '</body>'
   );
 
   res.setHeader('Cache-Control', 'no-store');
