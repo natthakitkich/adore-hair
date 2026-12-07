@@ -46,9 +46,11 @@
     header.append(action,make('strong','#'+entry.booking_id,'audit-booking-id'),make('span',day(entry.event_at)+' '+timeFormat.format(new Date(entry.event_at)),'audit-event-time'));
     card.append(header);
     const snapshot=(entry.action==='DELETE'?entry.before_data:entry.after_data)||{};
-    const name=entry.customer_name||snapshot.name||'ไม่ทราบชื่อลูกค้า';
-    const service=entry.service||snapshot.service||'ไม่ทราบบริการ';
+    const linked=entry.current_booking;
+    const name=entry.customer_name||snapshot.name||linked?.name||'ไม่ทราบชื่อลูกค้า';
+    const service=entry.service||snapshot.service||linked?.service||'ไม่ทราบบริการ';
     card.append(make('p',[name,entry.stylist||snapshot.stylist||'ไม่ทราบช่าง',service].join(' · '),'audit-booking-summary'));
+    if(linked)card.append(make('p','ชื่อ/บริการจากคิวปัจจุบัน','audit-legacy-source'));
     const appointment=[day(entry.booking_date)+' '+time(entry.booking_time)];
     if(snapshot.is_special===true)appointment.push('คิวพิเศษ');
     if(snapshot.deposit_status&&snapshot.deposit_status!=='none')appointment.push((depositLabels[snapshot.deposit_status]||'มัดจำ')+(snapshot.deposit_amount_satang!=null?' '+money(snapshot.deposit_amount_satang):''));
