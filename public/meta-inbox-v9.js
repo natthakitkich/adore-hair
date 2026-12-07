@@ -15,7 +15,7 @@ const header=el('div',undefined,'meta-inbox-header'),x=button('×',()=>dialog.cl
 const body=el('div',undefined,'meta-inbox-body'),status=el('p','','meta-inbox-status');status.setAttribute('role','status');
 const controls=el('div',undefined,'meta-inbox-actions'),list=el('div'),review=el('div');
 body.append(status,controls,list,review,button('ปิด',()=>dialog.close()));dialog.append(header,body);document.body.append(dialog);
-let busy=false,serial=0,statusBusy=false,lastSync=0;
+let busy=false,serial=0,statusBusy=false,lastSync=0,listCount=null,listScan=null,viewConnected=false;
 async function api(path,post=false,payload={}){const res=await ownerFetch('/owner/meta-inbox/'+path,{cache:'no-store',...(post?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{})});const data=await res.json().catch(()=>null);if(!res.ok)throw Error(data?.error||'ทำรายการไม่สำเร็จ');return data;}
 function error(e){status.textContent=e.message||'ทำรายการไม่สำเร็จ';}
 function showCount(data){
@@ -28,6 +28,8 @@ async function updateCount(sync=false){
  if(statusBusy||document.hidden||!loginOverlay.classList.contains('hidden'))return;
  statusBusy=true;try{let data=await api('status');showCount(data);
  if(sync&&data.configured&&data.connected&&Date.now()-lastSync>=60000){lastSync=Date.now();data=await api('sync',true);showCount(data);}
+ if(dialog.open&&!busy&&!review.children.length&&viewConnected!==Boolean(data.connected))await refresh();
+ else if(dialog.open&&!busy&&!review.children.length&&data.connected&&(listCount!==data.count||listScan!==data.last_scan))await scan(false);
  }catch{badge.hidden=true;}finally{statusBusy=false;}
 }
 const key=c=>({channel:c.channel,conversation_id:c.conversation_id,revision:c.revision});
@@ -35,7 +37,7 @@ async function refresh(){
  const id=++serial;controls.replaceChildren();list.hidden=false;list.replaceChildren();review.replaceChildren();status.textContent='กำลังตรวจสอบการเชื่อมต่อ…';
  try{
  const data=await api('status');if(id!==serial||!dialog.open)return;
- showCount(data);
+ showCount(data);viewConnected=Boolean(data.connected);
  if(!data.configured){status.textContent='เชื่อมต่อ Facebook และ Instagram เพื่อดูข้อความจองคิวของร้านร่วมกันทุกเครื่อง — ระบบยังรอการตั้งค่า Meta App';return;}
  if(!data.connected){
   status.textContent='เชื่อมต่อ Facebook และ Instagram เพื่อคัดกรองแชตจองคิว เจ้าของบัญชีอนุญาตเพียงครั้งเดียว แล้วทุกอุปกรณ์ที่เข้าสู่ระบบร้านจะเห็นรายการร่วมกัน';
@@ -47,7 +49,7 @@ async function refresh(){
     const link=el('a','เปิดหน้าล็อกอิน Meta');link.href=u.href;link.target='_blank';link.rel='noopener noreferrer';
     controls.replaceChildren(link,button('ตรวจสอบการเชื่อมต่อ',async()=>{
      if(busy)return;busy=true;
-     try{const result=await api('finish',true);if(result.connected)await refresh();else status.textContent='ยังไม่ได้รับการอนุญาต กรุณาทำรายการในแท็บ Meta ให้เสร็จ';}catch(e){error(e);}finally{busy=false;}
+     try{const result=await api('finish',true);if(result.connected){busy=false;await refresh();void updateCount(true);}else status.textContent='ยังไม่ได้รับการอนุญาต กรุณาทำรายการในแท็บ Meta ให้เสร็จ';}catch(e){error(e);}finally{busy=false;}
     }));status.textContent='เปิดหน้าล็อกอิน แล้วกลับมากดตรวจสอบการเชื่อมต่อ';
    }catch(e){error(e);}finally{busy=false;}
   }));
@@ -60,7 +62,7 @@ async function refresh(){
 async function scan(sync=false){
  if(busy||!dialog.open)return;busy=true;const id=++serial;list.hidden=false;list.replaceChildren();review.replaceChildren();status.textContent='กำลังค้นหาข้อความที่อาจเกี่ยวกับการจอง…';
  try{
- if(sync)await api('sync',true);const data=await api('candidates');if(id!==serial||!dialog.open)return;showCount({connected:true,count:data.candidates.length});
+ if(sync)await api('sync',true);const data=await api('candidates');if(id!==serial||!dialog.open)return;showCount({connected:true,count:data.candidates.length});listCount=data.candidates.length;listScan=data.last_scan;
  status.textContent='พบ '+data.candidates.length+' รายการที่ควรตรวจสอบ · '+data.limit;
  if(data.warnings.length)list.append(el('p',data.warnings.join(' · '),'meta-inbox-warning'));
  list.append(el('p','รายการเหล่านี้อาจเป็นคำถาม นัดที่ลงแล้ว หรือข้อความที่ยังค้าง ต้องตรวจสอบก่อนจอง','meta-inbox-hint'));
@@ -105,7 +107,7 @@ function openReview(c){
   try{
    const result=await api('import',true,{...key(c),booking});
    if(!result.booking_id)throw Error('ไม่สามารถยืนยันการบันทึกคิว');
-   showToast('ลงคิว #'+result.booking_id+' สำเร็จ');await loadBookings();await loadCalendar();renderCalendarStats();
+   showToast('ลงคิว #'+result.booking_id+' สำเร็จ');try{await loadBookings();await loadCalendar();renderCalendarStats();}catch{/* Booking succeeded; existing refresh will update calendar. */}
   }catch(e){error(e);return;}finally{busy=false;apply.disabled=false;x.disabled=false;}
   await scan(false);void updateCount();
 
@@ -115,6 +117,8 @@ dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
 dialog.addEventListener('close',()=>{serial++;list.hidden=false;list.replaceChildren();review.replaceChildren();controls.replaceChildren();});
 document.addEventListener('adore:login-required',()=>{badge.hidden=true;if(dialog.open)dialog.close();});
 setInterval(()=>void updateCount(true),15000);
+new MutationObserver(()=>{if(loginOverlay.classList.contains('hidden'))void updateCount(true);}).observe(loginOverlay,{attributes:true,attributeFilter:['class']});
+void updateCount(true);
 window.addEventListener('focus',()=>void updateCount(true));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void updateCount(true);});
 window.addEventListener('pageshow',()=>void updateCount(true));
