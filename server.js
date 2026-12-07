@@ -506,7 +506,7 @@ if(META_INBOX.enabled&&HISTORY_V8){
   res.status(ok?200:400).type('html').send(ok?'<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adore Hair</title><h2>ได้รับการอนุญาตแล้ว</h2><p>ปิดแท็บนี้และกลับไปที่ Adore Hair แล้วกดตรวจสอบการเชื่อมต่อ</p></html>':'<!doctype html><html lang="th"><meta charset="utf-8"><title>Adore Hair</title><h2>ไม่ได้รับการอนุญาต หรือคำขอหมดอายุ</h2><p>กลับไปที่ Adore Hair เพื่อเริ่มเชื่อมต่ออีกครั้ง</p></html>');
  });
  app.post('/owner/meta-inbox/finish',owner,limit('meta-finish',12,60000),route(async(req,res)=>res.json(await metaInbox.finish(sessionKey(req)))));
- app.post('/owner/meta-inbox/disconnect',owner,route(async(req,res)=>{if(!same(req.body.owner_password||'',OWNER_PASSWORD))throw problem('ต้องใช้รหัสผ่านเจ้าของร้านเพื่อยกเลิกการเชื่อมต่อ',403);res.json(await metaInbox.disconnect());}));
+ app.post('/owner/meta-inbox/disconnect',owner,limit('meta-disconnect',5,15*60000),route(async(req,res)=>{if(!same(req.body.owner_password||'',OWNER_PASSWORD))throw problem('ต้องใช้รหัสผ่านเจ้าของร้านเพื่อยกเลิกการเชื่อมต่อ',403);res.json(await metaInbox.disconnect());}));
  app.post('/owner/meta-inbox/sync',owner,limit('meta-sync',4,60000),route(async(req,res)=>{await metaInbox.scan();res.json(await metaInbox.status());}));
  app.get('/owner/meta-inbox/candidates',owner,limit('meta-read',12,60000),route(async(req,res)=>{
   const result=await metaInbox.candidates();
