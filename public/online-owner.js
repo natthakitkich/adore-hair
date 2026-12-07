@@ -517,7 +517,7 @@
       if (!loggedIn) return;
       list.replaceChildren();
       const v8=document.documentElement.dataset.deviceHistoryV8==='true';
-      const devices=[...data.devices].sort((a,b)=>Number(b.current)-Number(a.current));
+      const devices=[...data.devices].sort((a,b)=>Number(Boolean(b.current))-Number(Boolean(a.current)));
       heading.textContent='อุปกรณ์ ('+devices.length+')';
       if(!devices.length)list.append(el('p','owner-device-empty','ไม่พบอุปกรณ์'));
       for (const device of devices) {
