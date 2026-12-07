@@ -506,7 +506,19 @@ if(META_INBOX.enabled&&MANAGED_SESSIONS){
  });
  app.post('/owner/meta-inbox/finish',owner,limit('meta-finish',12,60000),route(async(req,res)=>res.json(await metaInbox.finish(sessionKey(req)))));
  app.post('/owner/meta-inbox/disconnect',owner,route(async(req,res)=>res.json(metaInbox.disconnect(sessionKey(req)))));
- app.get('/owner/meta-inbox/candidates',owner,limit('meta-read',4,60000),route(async(req,res)=>res.json(await metaInbox.candidates(sessionKey(req)))));
+ app.get('/owner/meta-inbox/candidates',owner,limit('meta-read',4,60000),route(async(req,res)=>{
+  const result=await metaInbox.candidates(sessionKey(req));
+  const dates=[...new Set(result.candidates.map(c=>c.suggested.date).filter(validDate))];
+  const rows=dates.length?await db(supabase.from('bookings').select('id,date,time,stylist,name,phone').in('date',dates)): [];
+  for(const candidate of result.candidates){
+   const x=candidate.suggested;
+   candidate.possible_existing=(rows||[]).filter(b=>b.date===x.date&&(
+    (x.phone&&phone(b.phone)===x.phone)||(x.name&&String(b.name||'').trim()===x.name)||
+    (x.stylist&&x.time&&b.stylist===x.stylist&&String(b.time).slice(0,5)===x.time)
+   )).slice(0,5).map(b=>({id:String(b.id),date:b.date,time:b.time,stylist:b.stylist}));
+  }
+  res.json(result);
+ }));
 }
 
 app.get('/owner/audit', owner, route(async (req, res) => {
