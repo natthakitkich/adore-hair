@@ -387,7 +387,20 @@
     })();
     return registrationCheck;
   }
-  document.addEventListener('adore:login-required',()=>{registrationConfirmed=false;if(registrationDialog?.open)registrationDialog.close();});
+  // Capture clicks anywhere in the page (mouse, touch and keyboard activation).
+  // Never cancel the user's original action or reload the page. The existing
+  // in-flight/confirmed guards avoid duplicate dialogs and requests.
+  let lastRegistrationInteraction=-Infinity;
+  function onDeviceRegistrationInteraction(){
+    if(!deviceHistoryV8||!loggedIn||document.hidden||registrationConfirmed||registrationDialog?.open)return;
+    if(registrationCheck)return registrationCheck;
+    const now=Date.now();
+    if(now-lastRegistrationInteraction<1500)return;
+    lastRegistrationInteraction=now;
+    return checkDeviceRegistration(true);
+  }
+  if(deviceHistoryV8)document.addEventListener('click',onDeviceRegistrationInteraction,{capture:true,passive:true});
+  document.addEventListener('adore:login-required',()=>{registrationConfirmed=false;lastRegistrationInteraction=-Infinity;if(registrationDialog?.open)registrationDialog.close();});
   window.addEventListener('pageshow',event=>{if(event.persisted)void checkDeviceRegistration();});
   async function start() {
     loggedIn = true;
