@@ -354,6 +354,7 @@
         body: JSON.stringify({ password: pinInput.value, ...(deviceVerify ? {device_password: devicePassword.value} : {}) })
       });
 
+      if(document.documentElement.dataset.deviceHistoryV8==='true')await call('/owner/session');
       pinInput.value = '';
       if (devicePassword) devicePassword.value = '';
       await start();
@@ -457,7 +458,7 @@
         const v8=document.documentElement.dataset.deviceHistoryV8==='true';
         label.textContent = (v8&&device.device_name?device.device_name:device.label) + (device.current ? ' (อุปกรณ์นี้)' : '') + ' · หมดอายุ ' + new Date(device.expires_at).toLocaleString('th-TH');
         if(v8){
-          const info=document.createElement('p');
+          const info=document.createElement('span');
           info.textContent=[device.platform||device.label,device.model?'รุ่น: '+device.model+' (ผู้ใช้ระบุ)':null,device.owner_name?'ผู้รับผิดชอบ: '+device.owner_name:null,device.device_id?'รหัส '+device.device_id.slice(-8):'ยังไม่ได้ลงทะเบียน',device.last_seen?'ตรวจพบล่าสุด '+new Date(device.last_seen).toLocaleString('th-TH'):null].filter(Boolean).join(' · ');
           label.append(document.createElement('br'),info);
         }
