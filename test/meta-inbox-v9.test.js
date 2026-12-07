@@ -15,21 +15,34 @@ test('relative/ambiguous dates never become confirmed bookings, cancellations an
  assert.equal(extractCandidate([msg('จองคิว','customer',-31*86400000)],accounts,'messenger','t',now),null);
  assert.equal(extractCandidate([msg('จองคิว','page')],accounts,'messenger','t',now),null);
 });
-const settings=metaSettings({OWNER_META_INBOX:'true',META_APP_ID:'123',META_APP_SECRET:'synthetic-secret-12345',META_PAGE_ID:'456'},new URL('https://example.com'));
-test('OAuth only exchanges a valid single-use state for initiating owner session; tokens remain server-side',async()=>{
- let calls=[];
+const settings=metaSettings({OWNER_META_INBOX:'true',META_APP_ID:'123',META_APP_SECRET:'synthetic-secret-12345',META_PAGE_ID:'456',META_INBOX_KEY:'a'.repeat(64)},new URL('https://example.com'));
+test('OAuth state is bound to initiating session; encrypted shared connection serves other devices',async()=>{
+ let calls=[],connection=null,rows=[];
+ const store=async(action,p)=>{
+  if(action==='status')return {connected:!!connection,page:connection?.page_name,instagram:connection?.instagram_name,count:rows.length};
+  if(action==='connect'){if(connection)return {status:409};connection=p;return {status:200};}
+  if(action==='claim')return connection?{status:200,encrypted:connection.encrypted,generation:'g',lease:'l'}:{status:409};
+  if(action==='publish'){rows=p.candidates;return {status:200};}
+  if(action==='list')return {status:200,candidates:rows,warnings:[]};
+  if(action==='disconnect'){connection=null;rows=[];return {status:200};}
+  throw Error(action);
+ };
  const fetcher=async(url,options)=>{calls.push({url,options});const path=url.pathname;
- const data=path.endsWith('/oauth/access_token')?{access_token:'user-token'}:path.endsWith('/me/accounts')?{data:[{id:'456',name:'Shop',tasks:['MESSAGING'],access_token:'page-token',instagram_business_account:{id:'789',username:'shop'}}]}:{data:[{id:'thread',messages:{data:[msg('จองคิว 2026-12-10 13:30')]}}]};
+ const data=path.endsWith('/oauth/access_token')?{access_token:'user-token'}:path.endsWith('/me/accounts')?{data:[{id:'456',name:'Shop',tasks:['MESSAGING'],access_token:'page-token',instagram_business_account:{id:'789',username:'shop'}}]}:path.endsWith('/debug_token')?{data:{is_valid:true,app_id:'123',expires_at:0,data_access_expires_at:0}}:{data:[{id:'thread',messages:{data:[msg('จองคิว 2026-12-10 13:30')]}}]};
  return {ok:true,json:async()=>data};};
- const inbox=makeMetaInbox({settings,fetcher,clock:()=>now,random:()=> 'secure-state'});
+ const inbox=makeMetaInbox({settings,store,fetcher,clock:()=>now,random:()=> 'secure-state'});
  const start=inbox.start('owner-a');assert.equal(new URL(start.url).hostname,'www.facebook.com');
  assert.equal(inbox.callback({state:'wrong',code:'x'}),false);
  assert.equal(inbox.callback({state:'secure-state',code:'test-code'}),true);
  assert.equal(inbox.callback({state:'secure-state',code:'replay'}),false);
  assert.equal((await inbox.finish('owner-b')).connected,false);assert.equal(calls.length,0);
- const connected=await inbox.finish('owner-a');assert.equal(connected.connected,true);assert.equal(connected.instagram,'shop');assert.ok(!JSON.stringify(connected).includes('page-token'));
- const result=await inbox.candidates('owner-a');assert.equal(result.candidates.length,2);assert.ok(!JSON.stringify(result).includes('page-token'));
- assert.equal(inbox.disconnect('owner-a').connected,false);assert.equal(inbox.status('owner-a').connected,false);
+ const connected=await inbox.finish('owner-a');assert.equal(connected.connected,true);assert.equal(connected.instagram,'shop');assert.ok(!JSON.stringify(connected).includes('page-token'));assert.ok(!JSON.stringify(connection).includes('page-token'));
+ // A new service instance can decrypt and scan the same persisted connection.
+ const other=makeMetaInbox({settings,store,fetcher,clock:()=>now});
+ assert.equal((await other.status()).connected,true);
+ await other.scan();const result=await other.candidates();assert.equal(result.candidates.length,2);assert.ok(!JSON.stringify(result).includes('page-token'));
+ assert.match(result.candidates[0].revision,/^[0-9a-f]{64}$/);
+ assert.equal((await other.disconnect()).connected,false);assert.equal((await inbox.status()).connected,false);
 });
 test('feature gate and missing credentials refuse provider access',()=>{
  const missing=metaSettings({},new URL('https://example.com'));assert.equal(missing.configured,false);assert.throws(()=>makeMetaInbox({settings:missing}).start('a'));
