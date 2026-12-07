@@ -585,12 +585,12 @@ async function sendOwnerPage(res) {
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (STAFF_OPTIONS ? '<link rel="stylesheet" href="/free-slots.css">' : '') + (DEPOSITS ? '<link rel="stylesheet" href="/sindy-deposit.css">' : '') + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '<link rel="stylesheet" href="/owner-popup-close.css"></head>'
+    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (STAFF_OPTIONS ? '<link rel="stylesheet" href="/free-slots.css">' : '') + (DEPOSITS ? '<link rel="stylesheet" href="/sindy-deposit.css">' : '') + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '<link rel="stylesheet" href="/owner-popup-close.css">' + (HISTORY_V8 && process.env.OWNER_META_INBOX_READY === 'true' ? '<link rel="stylesheet" href="/meta-inbox-ready.css">' : '') + '</head>'
   );
 
   html = html.replace(
     /<\/body\s*>/i,
-    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + (STAFF_OPTIONS ? '<script src="/free-slots.js"></script>' : '') + (HISTORY_V8 ? '<script src="/customer-history-v8.js"></script>' : '') + '<script src="/owner-popup-close.js"></script></body>'
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + (STAFF_OPTIONS ? '<script src="/free-slots.js"></script>' : '') + (HISTORY_V8 ? '<script src="/customer-history-v8.js"></script>' : '') + '<script src="/owner-popup-close.js"></script>' + (HISTORY_V8 && process.env.OWNER_META_INBOX_READY === 'true' ? '<script src="/meta-inbox-ready.js"></script>' : '') + '</body>'
   );
 
   res.setHeader('Cache-Control', 'no-store');
