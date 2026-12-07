@@ -18,12 +18,12 @@ const ownerFetch=async(path,opts={})=>{
  return new Response(JSON.stringify(data),{status:200});
 };
 </script><script src="../../public/meta-inbox-v9.js"></script><script>
-(async()=>{const $=id=>document.getElementById(id),check=(v,m)=>{if(!v)throw Error(m);};const wait=ms=>new Promise(r=>setTimeout(r,ms));const clickText=(node,text)=>{const b=[...node.querySelectorAll('button')].find(b=>b.textContent===text);check(b,'missing '+text);b.click();};
+(async()=>{const $=id=>document.getElementById(id),check=(v,m)=>{if(!v)throw Error(m);};const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async(fn,label)=>{for(let i=0;i<60;i++){if(fn())return;await wait(25);}throw Error('timeout '+label);};const clickText=(node,text)=>{const b=[...node.querySelectorAll('button')].find(b=>b.textContent===text);check(b,'missing '+text);b.click();};
 try{
  await wait(150);const menu=$('metaInboxOpen');check(menu.parentElement.classList.contains('calendar-manage-row'),'calendar placement');check(!$('ownerSettingsActions').contains(menu),'settings clutter');check(menu.textContent.includes('เชื่อม Facebook / IG'),'onboarding label');
  menu.click();await wait(150);const d=$('metaInboxDialog');check(d.textContent.includes('ยังดึงข้อความจริงไม่ได้'),'ready mode notice');check(menu.querySelector('.meta-inbox-badge').hidden,'ready mode badge hidden');check(calls.every(c=>c.path.endsWith('/status')),'ready mode no provider or mutation calls');check(![...d.querySelectorAll('button')].some(b=>b.textContent==='เชื่อมต่อ Meta'),'ready mode no OAuth');d.close();await wait(50);configured=true;menu.click();await wait(150);clickText(d,'เชื่อมต่อ Meta');await wait(150);check(d.querySelector('a').hostname==='www.facebook.com','official login');window.dispatchEvent(new Event('focus'));await wait(300);check(menu.querySelector('.meta-inbox-badge').textContent==='1'&&!menu.querySelector('.meta-inbox-badge').hidden,'badge one');
  clickText(d,'ลบแจ้งเตือน');await wait(250);check(menu.querySelector('.meta-inbox-badge').hidden,'badge dismissed');
- pending=[candidate];clickText(d,'คัดกรองข้อความ');await wait(250);clickText(d,'ลงคิว');await wait(100);
+ pending=[candidate];clickText(d,'คัดกรองข้อความ');await until(()=>[...d.querySelectorAll('button')].some(b=>b.textContent==='ลงคิว'),'candidate after scan');clickText(d,'ลงคิว');await until(()=>d.querySelector('form'),'review form');await wait(100);
  const form=d.querySelector('form');check(form,'review form');const selects=[...form.querySelectorAll('select')];selects[1].value='male';clickText(form,'ยืนยันลงคิว');await wait(250);
  check(calls.filter(x=>x.path.endsWith('/import')).length===1,'one import');check(menu.querySelector('.meta-inbox-badge').hidden,'badge cleared after import');check($('name').value==='Existing draft','home draft preserved');
  $('result').textContent='V9_INBOX_PASS';
