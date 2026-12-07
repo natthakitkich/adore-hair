@@ -8,7 +8,7 @@ const code=source.slice(source.indexOf('  const deviceHistoryV8='),source.indexO
 assert.ok(code.includes('function checkDeviceRegistration'));
 function fixture({registered=false,failSave=false,failCheck=false}={}){
   const events={},requests=[],toasts=[],nodes=[];
-  let named=registered,lookupFailed=failCheck;
+  let named=registered,lookupFailed=failCheck,clock=10000;
   class Node{
     constructor(tag){this.tag=tag;this.children=[];this.listeners={};this.value='';this.open=false;}
     append(...children){this.children.push(...children);}
@@ -20,7 +20,7 @@ function fixture({registered=false,failSave=false,failCheck=false}={}){
     focus(){}
   }
   const doc={documentElement:{dataset:{deviceHistoryV8:'true'}},body:new Node('body'),createElement(tag){const n=new Node(tag);nodes.push(n);return n;},addEventListener(name,fn){events[name]=fn;}};
-  const ctx={document:doc,window:{addEventListener(){}},loggedIn:true,showToast:s=>toasts.push(s),call:async(url,options={})=>{
+  const ctx={Date:{now:()=>clock},document:doc,window:{addEventListener(){}},loggedIn:true,showToast:s=>toasts.push(s),call:async(url,options={})=>{
     requests.push({url,options});
     if(options.method==='POST'){
       if(failSave)throw Error('save failure');
@@ -30,7 +30,7 @@ function fixture({registered=false,failSave=false,failCheck=false}={}){
     return {registration_required:!named,platform:'iPhone / Safari'};
   }};
   vm.createContext(ctx);vm.runInContext(code+'\nthis.check=checkDeviceRegistration;',ctx);
-  return {ctx,events,requests,toasts,nodes,recover:()=>{lookupFailed=false;},dialog:()=>nodes.find(n=>n.tag==='dialog'),form:()=>nodes.find(n=>n.tag==='form'),fields:()=>nodes.filter(n=>n.tag==='input'),button:()=>nodes.find(n=>n.tag==='button')};
+  return {ctx,events,requests,toasts,nodes,advance:ms=>{clock+=ms;},recover:()=>{lookupFailed=false;},dialog:()=>nodes.find(n=>n.tag==='dialog'),form:()=>nodes.find(n=>n.tag==='form'),fields:()=>nodes.filter(n=>n.tag==='input'),button:()=>nodes.find(n=>n.tag==='button')};
 }
 test('existing unnamed browser opens automatically, saves once, and closes without another prompt',async()=>{
   const f=fixture();await f.ctx.check();
@@ -70,4 +70,24 @@ test('automatic quiet retry recovers failed lookup and prompts without a refresh
 test('foreground polling and focus listeners call the registration check',()=>{
  assert.match(source,/setInterval\(\(\)=>\{if\(!document.hidden\)void checkDeviceRegistration\(true\);\},15000\)/);
  assert.match(source,/window.addEventListener\('focus',\(\)=>\{if\(!document.hidden\)void checkDeviceRegistration\(true\);\}\)/);
+});
+
+test('click anywhere triggers registration and saves without navigation or logout',async()=>{
+ const f=fixture();await f.events.click();assert.equal(f.dialog().open,true);
+ assert.equal(f.requests.length,1);await f.events.click();assert.equal(f.requests.length,1);
+ f.fields()[0].value='เครื่องหน้าร้าน';await f.form().onsubmit({preventDefault(){}});
+ assert.equal(f.dialog().open,false);assert.equal(f.ctx.loggedIn,true);
+ const count=f.requests.length;f.advance(2000);await f.events.click();assert.equal(f.requests.length,count);
+});
+test('click retries after a failed lookup but throttles repeated taps',async()=>{
+ const f=fixture({failCheck:true});await f.events.click();assert.equal(f.requests.length,1);
+ await f.events.click();assert.equal(f.requests.length,1);f.recover();f.advance(1500);
+ await f.events.click();assert.equal(f.requests.length,2);assert.equal(f.dialog().open,true);
+});
+test('hidden or logged out page never requests registration on click',async()=>{
+ const f=fixture();f.ctx.document.hidden=true;await f.events.click();assert.equal(f.requests.length,0);
+ f.ctx.document.hidden=false;f.ctx.loggedIn=false;await f.events.click();assert.equal(f.requests.length,0);
+});
+test('already registered device ignores interactions after initial verification',async()=>{
+ const f=fixture({registered:true});await f.ctx.check();await f.events.click();assert.equal(f.requests.length,1);assert.equal(f.dialog(),undefined);
 });
