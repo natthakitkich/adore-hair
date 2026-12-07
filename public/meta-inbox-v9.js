@@ -51,7 +51,7 @@ async function refresh(){
  try{
  const data=await api('status');if(id!==serial||!dialog.open)return;
  showCount(data);viewConnected=Boolean(data.connected);
- if(!data.configured){status.textContent='เชื่อมต่อ Facebook และ Instagram เพื่อดูข้อความจองคิวของร้านร่วมกันทุกเครื่อง — ระบบยังรอการตั้งค่า Meta App';return;}
+ if(!data.configured){status.textContent='เชื่อม Facebook / Instagram เพื่อคัดกรองข้อความจองคิวและจัดการร่วมกันทุกเครื่อง ขณะนี้ระบบพร้อมรับการเชื่อมต่อ แต่ยังรอการตั้งค่าและอนุญาตจาก Meta จึงยังดึงข้อความจริงไม่ได้';return;}
  if(!data.connected){
   status.textContent='เชื่อมต่อ Facebook และ Instagram เพื่อคัดกรองแชตจองคิว เจ้าของบัญชีอนุญาตเพียงครั้งเดียว แล้วทุกอุปกรณ์ที่เข้าสู่ระบบร้านจะเห็นรายการร่วมกัน';
   controls.append(button('เชื่อมต่อ Meta',async()=>{
