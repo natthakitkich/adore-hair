@@ -27,7 +27,7 @@ begin
  if p_action='connect' then
   if c.generation is not null and c.expires_at>now() then return jsonb_build_object('status',409);end if;
   delete from adore_owner_security.meta_connection_v9;
-  delete from adore_owner_security.meta_candidates_v9;
+  if c.page_id is distinct from p->>'page_id' then delete from adore_owner_security.meta_candidates_v9; end if;
   insert into adore_owner_security.meta_connection_v9(encrypted,page_id,page_name,instagram_name,expires_at)
   values(p->>'encrypted',p->>'page_id',p->>'page_name',p->>'instagram_name',(p->>'expires_at')::timestamptz);
   return jsonb_build_object('status',200);
@@ -83,7 +83,7 @@ begin
  perform pg_advisory_xact_lock(20260912,9);
  if not exists(select 1 from adore_owner_security.meta_connection_v9 where singleton and expires_at>now()) then raise exception 'กรุณาเชื่อมต่อ Meta ใหม่';end if;
  select * into row_data from adore_owner_security.meta_candidates_v9 where channel=p_channel and conversation_id=p_conversation for update;
- if not found or row_data.revision<>p_revision or row_data.state<>'pending' then raise exception 'รายการนี้ถูกจัดการแล้ว กรุณาโหลดใหม่';end if;
+ if not found or row_data.revision is distinct from p_revision or row_data.state<>'pending' or row_data.updated_at<=now()-interval '30 days' then raise exception 'รายการนี้ถูกจัดการแล้ว กรุณาโหลดใหม่';end if;
  -- V8 acquires the session lock then the existing booking lock. Preserve that lock order.
  if (public.adore_device_v8(p_key,p_browser,p_platform,'bind')->>'status') is distinct from '200' then raise exception 'Invalid session' using errcode='28000';end if;
  perform pg_advisory_xact_lock(20260912,1);
