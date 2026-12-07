@@ -332,11 +332,66 @@
       : 'กรอกรหัสผ่านเจ้าของร้าน';
   }
 
+  // Registration is independent of login. The database, not localStorage, decides
+  // whether a browser already has a name. Never revoke sessions to migrate them.
+  const deviceHistoryV8=document.documentElement.dataset.deviceHistoryV8==='true';
+  let registrationDialog=null,registrationCheck=null;
+  function displayDeviceRegistration(info){
+    if(!loggedIn||info.registration_required!==true||registrationDialog?.open)return;
+    const dialog=document.createElement('dialog');dialog.id='ownerDeviceRegistrationDialog';
+    dialog.setAttribute('aria-labelledby','ownerDeviceRegistrationTitle');
+    const heading=document.createElement('h2');heading.id='ownerDeviceRegistrationTitle';heading.textContent='ตั้งชื่ออุปกรณ์นี้';
+    const description=document.createElement('p');description.textContent='ตั้งชื่อเพียงครั้งเดียว เพื่อระบุว่าอุปกรณ์ใดเพิ่ม แก้ไข หรือลบคิว โดยไม่ต้องเข้าสู่ระบบใหม่';
+    const detected=document.createElement('p');detected.className='detected-device';detected.textContent='อุปกรณ์ที่ตรวจพบ: '+(info.platform||'เบราว์เซอร์นี้');
+    const form=document.createElement('form');
+    const fields=[['device_name','ชื่ออุปกรณ์ *','เช่น iPhone ของ Bank',true],['owner_name','ผู้รับผิดชอบ (ไม่บังคับ)','เช่น Bank',false],['model','รุ่นอุปกรณ์ (ไม่บังคับ)','เช่น iPhone 15 Pro Max',false]].map(([key,label,placeholder,required])=>{
+      const wrapper=document.createElement('label');wrapper.textContent=label;
+      const input=document.createElement('input');input.name=key;input.type='text';input.maxLength=100;input.required=required;input.placeholder=placeholder;input.autocomplete='off';
+      wrapper.append(input);form.append(wrapper);return input;
+    });
+    const status=document.createElement('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    const submit=document.createElement('button');submit.type='submit';submit.className='primary';submit.textContent='บันทึกชื่ออุปกรณ์';
+    form.append(status,submit);dialog.append(heading,description,detected,form);document.body.append(dialog);registrationDialog=dialog;
+    dialog.addEventListener('cancel',event=>event.preventDefault());
+    dialog.addEventListener('close',()=>{dialog.remove();if(registrationDialog===dialog)registrationDialog=null;},{once:true});
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(submit.disabled)return;
+      const data=Object.fromEntries(fields.map(input=>[input.name,input.value.trim()]));
+      if(!data.device_name){status.textContent='กรุณาระบุชื่ออุปกรณ์';fields[0].focus();return;}
+      submit.disabled=true;fields.forEach(input=>input.disabled=true);status.textContent='กำลังบันทึก…';
+      try{
+        const result=await call('/owner/device-registration',{method:'POST',body:JSON.stringify(data)});
+        if(result.success!==true||result.registration_required!==false||!result.device_name)throw Error('ยังยืนยันการบันทึกไม่ได้ กรุณาลองใหม่');
+        if(dialog.open)dialog.close();
+        showToast('บันทึกชื่ออุปกรณ์เรียบร้อย');
+      }catch(error){
+        if(dialog.open)status.textContent=error.message||'บันทึกไม่สำเร็จ กรุณาลองใหม่';
+      }finally{submit.disabled=false;fields.forEach(input=>input.disabled=false);}
+    };
+    dialog.showModal();fields[0].focus();
+  }
+  function checkDeviceRegistration(){
+    if(!deviceHistoryV8||!loggedIn||registrationDialog?.open)return Promise.resolve();
+    if(registrationCheck)return registrationCheck;
+    registrationCheck=(async()=>{
+      try{
+        const info=await call('/owner/device-registration',{cache:'no-store'});
+        if(loggedIn&&info.registration_required===true)displayDeviceRegistration(info);
+      }catch(error){
+        // A registration lookup outage is not a reason to log out a valid session.
+        if(loggedIn)showToast('ตรวจสอบชื่ออุปกรณ์ไม่ได้ กรุณารีเฟรชเพื่อลองใหม่');
+      }finally{registrationCheck=null;}
+    })();
+    return registrationCheck;
+  }
+  document.addEventListener('adore:login-required',()=>{if(registrationDialog?.open)registrationDialog.close();});
+  window.addEventListener('pageshow',event=>{if(event.persisted)void checkDeviceRegistration();});
   async function start() {
     loggedIn = true;
     loginOverlay.classList.add('hidden');
-
-    await init();
+    await checkDeviceRegistration();
+    if(loggedIn)await init();
   }
 
   loginBtn.onclick = async () => {
@@ -454,7 +509,13 @@
       for (const device of data.devices) {
         const row = document.createElement('div'); row.className = 'owner-device-row';
         const label = document.createElement('p');
-        label.textContent = device.label + (device.current ? ' (อุปกรณ์นี้)' : '') + ' · หมดอายุ ' + new Date(device.expires_at).toLocaleString('th-TH');
+        const v8=document.documentElement.dataset.deviceHistoryV8==='true';
+        label.textContent = (v8&&device.device_name?device.device_name:device.label) + (device.current ? ' (อุปกรณ์นี้)' : '') + ' · หมดอายุ ' + new Date(device.expires_at).toLocaleString('th-TH');
+        if(v8){
+          const info=document.createElement('span');
+          info.textContent=[device.platform||device.label,device.model?'รุ่น: '+device.model+' (ผู้ใช้ระบุ)':null,device.owner_name?'ผู้รับผิดชอบ: '+device.owner_name:null,device.device_id?'รหัส '+device.device_id.slice(-8):'ยังไม่ได้ลงทะเบียน',device.last_seen?'ตรวจพบล่าสุด '+new Date(device.last_seen).toLocaleString('th-TH'):null].filter(Boolean).join(' · ');
+          label.append(document.createElement('br'),info);
+        }
         const revoke = document.createElement('button');
         revoke.type = 'button'; revoke.className = 'ghost'; revoke.textContent = 'ออกจากระบบ';
         revoke.onclick = async () => {
@@ -465,7 +526,24 @@
             if (device.current) location.reload(); else await loadDevices();
           } catch (e) { showToast(e.message); revoke.disabled = false; }
         };
-        row.append(label,revoke); list.append(row);
+        row.append(label);
+        if(v8&&device.device_id){
+          const rename=document.createElement('button');rename.type='button';rename.className='ghost';rename.textContent='ตั้งชื่อ / แก้ไข';
+          rename.onclick=()=>{
+            if(row.querySelector('form'))return;
+            const form=document.createElement('form');
+            const inputs=[['device_name','ชื่ออุปกรณ์',device.device_name],['owner_name','ชื่อผู้รับผิดชอบ',device.owner_name],['model','รุ่นเครื่อง (ระบุเอง)',device.model]].map(([key,title,value])=>{
+              const field=document.createElement('label');field.textContent=title;
+              const input=document.createElement('input');input.type='text';input.maxLength=100;input.value=value||'';input.name=key;field.append(input);form.append(field);return input;
+            });
+            const save=document.createElement('button');save.type='submit';save.textContent='บันทึก';
+            const cancel=document.createElement('button');cancel.type='button';cancel.className='ghost';cancel.textContent='ยกเลิก';cancel.onclick=()=>form.remove();
+            form.append(save,cancel);row.append(form);inputs[0].focus();
+            form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await call('/owner/devices/rename',{method:'POST',body:JSON.stringify({id:device.id,...Object.fromEntries(inputs.map(i=>[i.name,i.value]))})});await loadDevices();}catch(error){showToast(error.message);save.disabled=false;}};
+          };
+          row.append(rename);
+        }
+        row.append(revoke); list.append(row);
       }
     }
     button.onclick = async () => {
@@ -819,6 +897,7 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       void refresh();
+      void checkDeviceRegistration();
     }
   });
 

@@ -11,3 +11,24 @@
 #ownerDevicesDialog .owner-device-row p{font-size:.85rem;margin:0;overflow-wrap:anywhere}
 #ownerDevicesDialog button{margin:4px;white-space:normal;font:inherit;font-size:.85rem}
 #ownerDevicesBtn{white-space:nowrap;padding:8px}
+
+/* One-time device registration; shared owner theme, accessible on mobile. */
+#ownerDeviceRegistrationDialog{
+  box-sizing:border-box;width:min(92vw,440px);max-height:85dvh;overflow:auto;
+  color:var(--sg-text,var(--text));background:var(--sg-modal,var(--bg));
+  border:1px solid var(--sg-line,var(--stroke));border-radius:24px;
+  padding:20px;box-shadow:var(--sg-shadow,var(--shadow));font:inherit;
+}
+#ownerDeviceRegistrationDialog::backdrop{background:rgba(0,0,0,.48)}
+#ownerDeviceRegistrationDialog h2{margin:0 0 8px;font-size:1.2rem}
+#ownerDeviceRegistrationDialog p{font-size:.9rem;line-height:1.5;margin:8px 0}
+#ownerDeviceRegistrationDialog .detected-device{border:1px solid var(--sg-line,var(--stroke));padding:10px;border-radius:12px;overflow-wrap:anywhere}
+#ownerDeviceRegistrationDialog form{display:grid;gap:12px}
+#ownerDeviceRegistrationDialog label{display:grid;gap:6px;font-size:.9rem}
+#ownerDeviceRegistrationDialog input{box-sizing:border-box;width:100%;min-width:0;font:inherit;font-size:16px}
+#ownerDeviceRegistrationDialog button{width:100%;min-height:44px}
+#ownerDeviceRegistrationDialog [role=status]:empty{display:none}
+#ownerDevicesDialog .owner-device-row{flex-wrap:wrap}
+#ownerDevicesDialog .owner-device-row form{display:grid;gap:8px;width:100%}
+#ownerDevicesDialog .owner-device-row form label{display:grid;gap:4px}
+#ownerDevicesDialog .owner-device-row form input{width:100%;box-sizing:border-box}

@@ -296,6 +296,29 @@ const OWNER_ACTIONS = new Set([
 ]);
 
 const DEPOSITS = STAFF_OPTIONS && process.env.SINDY_DEPOSITS === 'true';
+// Controlled rollout: V8 only when all existing prerequisites and the migration are ready.
+const HISTORY_V8 = MANAGED_SESSIONS && BOOKING_AUDIT && DEPOSITS && process.env.OWNER_DEVICE_HISTORY_V8 === 'true';
+function browserIdentity(req,res) {
+  const values=String(req.headers.cookie||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith('adore_device='));
+  let token=values.length===1?values[0].slice('adore_device='.length):'';
+  if(!/^[0-9a-f]{64}$/.test(token)) {
+    // Stable for concurrent first requests of an existing authenticated session.
+    token=sign('adore-device-init:v8:'+req.managedSession.key);
+    res.append('Set-Cookie',['adore_device='+token,'Path=/','HttpOnly','SameSite=Strict','Max-Age=31536000',APP_URL.protocol==='https:'?'Secure':''].filter(Boolean).join('; '));
+  }
+  return {p_key:req.managedSession.key,p_browser:sign('adore-browser:v8:'+token),p_platform:deviceLabel(req.headers['user-agent']).replace(/^iOS\/iPadOS/,/iPhone/i.test(req.headers['user-agent']||'')?'iPhone / iOS':/iPad/i.test(req.headers['user-agent']||'')?'iPad / iPadOS':'iOS/iPadOS')};
+}
+async function deviceAction(req,res,action,extra={}) {
+  const result=await db(supabase.rpc('adore_device_v8',{...browserIdentity(req,res),p_action:action,...extra}));
+  if(result?.status===401)throw problem('กรุณาเข้าสู่ระบบอีกครั้ง',401);
+  if(result?.status===404)throw problem('อุปกรณ์นี้ยังไม่ลงทะเบียน กรุณาเปิดเว็บจากเครื่องนั้นก่อน',404);
+  if(result?.status!==200)throw problem('ระบบอุปกรณ์ไม่พร้อมใช้งาน',503);
+  return result;
+}
+async function bookingCommand(req,res,action,payload) {
+  if(!HISTORY_V8)return command(action,payload);
+  return db(supabase.rpc('adore_owner_command_v8',{p_action:action,p:payload,...browserIdentity(req,res)}));
+}
 async function command(action, payload) {
   if (!OWNER_ACTIONS.has(action)) throw problem('คำสั่งไม่ถูกต้อง', 400);
   if (DEPOSITS) return db(supabase.rpc('adore_owner_command_v7',{p_action:action,p:payload}));
@@ -451,12 +474,9 @@ app.post(
   })
 );
 
-app.get('/owner/session', owner, (req, res) => {
-  res.json({
-    success: true,
-    line_ready: false
-  });
-});
+app.get('/owner/session', owner, route(async (req,res)=>{
+  res.json({success:true,line_ready:false});
+}));
 
 app.post('/owner/logout', route(async (req, res) => {
   if (MANAGED_SESSIONS) {
@@ -475,7 +495,9 @@ app.get('/owner/audit', owner, route(async (req, res) => {
   const before = req.query.before;
   if (before !== undefined && (typeof before !== 'string' || !/^[1-9][0-9]{0,18}$/.test(before) || BigInt(before) > 9223372036854775807n))
     throw problem('ตัวระบุหน้าประวัติไม่ถูกต้อง');
-  const result = await db(supabase.rpc('adore_booking_audit_list_v1', {p_before_id:before ?? null,p_limit:50}));
+  const result = HISTORY_V8
+    ? await db(supabase.rpc('adore_booking_history_v8',{p_before_id:before ?? null}))
+    : await db(supabase.rpc('adore_booking_audit_list_v1', {p_before_id:before ?? null,p_limit:50}));
   if (!result || !Array.isArray(result.events) || result.events.length > 50 ||
       (result.next_cursor !== null && (typeof result.next_cursor !== 'string' || !/^[1-9][0-9]{0,18}$/.test(result.next_cursor))))
     throw problem('ระบบประวัติคิวไม่พร้อมใช้งาน',503);
@@ -483,16 +505,50 @@ app.get('/owner/audit', owner, route(async (req, res) => {
   const events = result.events.map(e => ({
     id:String(e.id),booking_id:String(e.booking_id),event_at:e.event_at,action:e.action,
     booking_date:e.booking_date,booking_time:e.booking_time,stylist:e.stylist,
-    changed_fields:Array.isArray(e.changed_fields) ? e.changed_fields : []
+    changed_fields:Array.isArray(e.changed_fields) ? e.changed_fields : [],
+    ...(HISTORY_V8?{customer_name:e.customer_name,service:e.service,device_id:e.device_id,device_name:e.device_name,owner_name:e.owner_name,model:e.model,platform:e.platform,before_data:e.before_data,after_data:e.after_data}:{})
   }));
   res.json({events,next_cursor:result.next_cursor});
 }));
 
 app.get('/owner/devices', owner, route(async (req, res) => {
   if (!MANAGED_SESSIONS) throw problem('ระบบจัดการอุปกรณ์ยังไม่เปิดใช้งาน', 404);
+  if(HISTORY_V8){const result=await deviceAction(req,res,'list');return res.json({devices:result.devices});}
   res.json(await managed.list(req.managedSession.key));
 }));
 
+// Registration is independent of authentication; existing valid sessions remain valid.
+app.get('/owner/device-registration',owner,route(async(req,res)=>{
+  if(!HISTORY_V8)throw problem('ยังไม่รองรับการลงทะเบียนอุปกรณ์',404);
+  const result=await deviceAction(req,res,'bind');
+  const {device_id,device_name,owner_name,model,platform,registration_required}=result;
+  res.json({device_id,device_name,owner_name,model,platform,registration_required});
+}));
+app.post('/owner/device-registration',owner,route(async(req,res)=>{
+  if(!HISTORY_V8)throw problem('ยังไม่รองรับการลงทะเบียนอุปกรณ์',404);
+  const {device_name,owner_name='',model=''}=req.body||{};
+  if([device_name,owner_name,model].some(v=>typeof v!=='string'||v.length>100)||!device_name.trim())throw problem('กรุณาระบุชื่ออุปกรณ์ (ไม่เกิน 100 ตัวอักษร)');
+  const result=await deviceAction(req,res,'register',{p_name:device_name.trim(),p_owner:owner_name.trim(),p_model:model.trim()});
+  if(result.registration_required!==false||!result.device_name)throw problem('ยังไม่สามารถยืนยันการบันทึกชื่ออุปกรณ์ได้',503);
+  res.json({success:true,device_name:result.device_name,registration_required:false});
+}));
+app.post('/owner/devices/rename',owner,route(async(req,res)=>{
+  if(!HISTORY_V8)throw problem('ยังไม่รองรับการตั้งชื่ออุปกรณ์',404);
+  const {id,device_name,owner_name,model}=req.body||{};
+  if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw problem('อุปกรณ์ไม่ถูกต้อง');
+  if([device_name,owner_name,model].some(v=>typeof v!=='string'||v.length>100)||!device_name.trim())throw problem('ชื่อหรือรุ่นอุปกรณ์ไม่ถูกต้อง');
+  await deviceAction(req,res,'rename',{p_id:id,p_name:device_name.trim(),p_owner:owner_name.trim(),p_model:model.trim()});
+  res.json({success:true});
+}));
+// Exact phone match only. POST avoids phone numbers in access-log URLs.
+app.post('/owner/customer-history',owner,limit('customer-history',60,60000),route(async(req,res)=>{
+  if(!HISTORY_V8)throw problem('ยังไม่รองรับประวัติลูกค้า',404);
+  const value=req.body?.phone;
+  if(typeof value!=='string'||value.length>40)throw problem('เบอร์โทรไม่ถูกต้อง');
+  const result=await db(supabase.rpc('adore_customer_history_v8',{p_phone:value}));
+  if(!result||!Array.isArray(result.bookings)||!Array.isArray(result.services))throw problem('ระบบประวัติลูกค้าไม่พร้อมใช้งาน',503);
+  res.json(result);
+}));
 app.post('/owner/devices/revoke', owner, route(async (req, res) => {
   if (!MANAGED_SESSIONS) throw problem('ระบบจัดการอุปกรณ์ยังไม่เปิดใช้งาน', 404);
   const id = req.body?.id;
@@ -517,7 +573,7 @@ async function sendOwnerPage(res) {
   );
 
   // Publish the login mode, never the PIN or password.
-  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '" data-managed-sessions="' + (MANAGED_SESSIONS ? 'true' : 'false') + '" data-device-verify="' + (DEVICE_VERIFY ? 'true' : 'false') + '" data-owner-schema-v3="' + (SCHEMA_V3 ? 'true' : 'false') + '" data-staff-policy="' + (STAFF_POLICY ? 'true' : 'false') + '" data-staff-options="' + (STAFF_OPTIONS ? 'true' : 'false') + '" data-sindy-deposits="' + (DEPOSITS ? 'true' : 'false') + '">');
+  html = html.replace('<html lang="th">', '<html lang="th" data-login-mode="' + (PIN_MODE ? 'pin' : 'password') + '" data-managed-sessions="' + (MANAGED_SESSIONS ? 'true' : 'false') + '" data-device-verify="' + (DEVICE_VERIFY ? 'true' : 'false') + '" data-owner-schema-v3="' + (SCHEMA_V3 ? 'true' : 'false') + '" data-staff-policy="' + (STAFF_POLICY ? 'true' : 'false') + '" data-staff-options="' + (STAFF_OPTIONS ? 'true' : 'false') + '" data-sindy-deposits="' + (DEPOSITS ? 'true' : 'false') + '" data-device-history-v8="' + (HISTORY_V8 ? 'true' : 'false') + '">');
 
   html = html.replace(
     /<\/head\s*>/i,
@@ -526,7 +582,7 @@ async function sendOwnerPage(res) {
 
   html = html.replace(
     /<\/body\s*>/i,
-    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + (STAFF_OPTIONS ? '<script src="/free-slots.js"></script>' : '') + '</body>'
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + (STAFF_OPTIONS ? '<script src="/free-slots.js"></script>' : '') + (HISTORY_V8 ? '<script src="/customer-history-v8.js"></script>' : '') + '</body>'
   );
 
   res.setHeader('Cache-Control', 'no-store');
@@ -684,7 +740,7 @@ app.get('/owner/deposits/:id/slip', owner, route(async (req,res)=>{
 }));
 
 app.post('/bookings', owner, route(async (req, res) => {
-  res.json(await command(
+  res.json(await bookingCommand(req,res,
     'booking_create',
     bookingPayload(req.body)
   ));
@@ -708,7 +764,7 @@ app.put('/bookings/:id', owner, route(async (req, res) => {
     stylist: current.stylist
   });
 
-  res.json(await command('booking_update', {
+  res.json(await bookingCommand(req,res,'booking_update', {
     ...payload,
     id: req.params.id
   }));
@@ -718,7 +774,7 @@ app.delete(
   '/bookings/:id',
   owner,
   route(async (req, res) => {
-    res.json(await command('booking_delete', {
+    res.json(await bookingCommand(req,res,'booking_delete', {
       id: req.params.id
     }));
   })
@@ -747,7 +803,7 @@ app.post('/owner/special-hours/:action', owner, route(async (req, res) => {
   res.json(await command('hours_' + req.params.action, req.body));
 }));
 app.post('/owner/special-bookings', owner, route(async (req, res) => {
-  res.json(await command('special_booking_create', bookingPayload(req.body)));
+  res.json(await bookingCommand(req,res,'special_booking_create', bookingPayload(req.body)));
 }));
 
 
@@ -755,7 +811,7 @@ app.post('/owner/special-bookings', owner, route(async (req, res) => {
 app.post('/owner/special-bookings/direct', owner, route(async (req, res) => {
   const payload = bookingPayload(req.body);
 
-  if (DEPOSITS) return res.status(201).json(await command('direct_special_create',payload));
+  if (DEPOSITS) return res.status(201).json(await bookingCommand(req,res,'direct_special_create',payload));
   if (STAFF_OPTIONS) return res.status(201).json(await db(supabase.rpc('adore_owner_command_v5',{p_action:'direct_special_create',p:payload})));
   if (STAFF_POLICY) return res.status(201).json(await db(supabase.rpc('adore_owner_command_v4',{p_action:'direct_special_create',p:payload})));
 

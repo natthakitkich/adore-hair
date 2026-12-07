@@ -7,3 +7,21 @@
 #ownerAuditDialog .audit-entry{padding:10px 0;border-bottom:1px solid var(--sg-line,var(--stroke))}
 #ownerAuditDialog .audit-entry p{font-size:.85rem;margin:4px 0;overflow-wrap:anywhere}
 #ownerAuditDialog .audit-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+
+/* V8: dense rows, no nested cards, natural wrapping on narrow screens. */
+#ownerAuditDialog.audit-compact-v8{box-sizing:border-box;width:min(94vw,540px);padding:14px;border-radius:18px}
+#ownerAuditDialog.audit-compact-v8 h2{margin:0 0 4px}
+#ownerAuditDialog.audit-compact-v8 .audit-description,#ownerAuditDialog.audit-compact-v8 .audit-status{font-size:.78rem;margin:3px 0}
+#ownerAuditDialog .audit-compact-entry{display:grid;gap:2px;padding:8px 0;line-height:1.35;min-width:0}
+#ownerAuditDialog .audit-compact-entry p{margin:0;font-size:.82rem;line-height:1.4;overflow-wrap:anywhere}
+#ownerAuditDialog .audit-compact-header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 7px;min-width:0}
+#ownerAuditDialog .audit-action,#ownerAuditDialog .audit-booking-id{font-size:.86rem}
+#ownerAuditDialog .audit-action[data-action=INSERT]{color:#16803c}
+#ownerAuditDialog .audit-action[data-action=UPDATE]{color:#a66a12}
+#ownerAuditDialog .audit-action[data-action=DELETE]{color:#ce4149}
+@media(prefers-color-scheme:dark){#ownerAuditDialog .audit-action[data-action=INSERT]{color:#68d391}#ownerAuditDialog .audit-action[data-action=UPDATE]{color:#f4c46b}#ownerAuditDialog .audit-action[data-action=DELETE]{color:#ff9298}}
+#ownerAuditDialog .audit-event-time{margin-inline-start:auto;white-space:nowrap;font-size:.75rem;color:var(--muted)}
+#ownerAuditDialog .audit-booking-summary{font-weight:600}
+#ownerAuditDialog .audit-device,#ownerAuditDialog .audit-appointment{color:var(--muted)}
+#ownerAuditDialog .audit-changes{font-weight:500}
+#ownerAuditDialog.audit-compact-v8 .audit-controls{margin-top:8px;gap:6px}
