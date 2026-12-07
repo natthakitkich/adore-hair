@@ -1,0 +1,18 @@
+name: V9 shared inbox browser
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  inbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Calendar badge, onboarding, dismiss and import
+        shell: bash
+        run: |
+          set -euo pipefail
+          browser=$(command -v google-chrome || command -v chromium)
+          for size in 390,844 1280,900; do
+            "$browser" --headless --no-sandbox --disable-gpu --virtual-time-budget=8000 --window-size="$size" --dump-dom "file://$PWD/test/fixtures/v9-inbox.html" > /tmp/v9-inbox.html
+            grep -F '<pre id="result">V9_INBOX_PASS</pre>' /tmp/v9-inbox.html || { grep '<pre id="result">' /tmp/v9-inbox.html; exit 1; }
+          done
