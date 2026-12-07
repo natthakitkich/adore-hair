@@ -11,6 +11,8 @@ create table if not exists adore_owner_security.device_registry_v8 (
  last_seen timestamptz not null default now()
 );
 alter table adore_owner_security.owner_sessions add column if not exists device_v8 uuid references adore_owner_security.device_registry_v8(id);
+-- Minimum privilege for binding an existing authenticated session; never modify its key or expiry.
+grant update(device_v8) on adore_owner_security.owner_sessions to service_role;
 create table if not exists adore_owner_security.booking_history_v8 (
  id bigint generated always as identity primary key,
  legacy_id bigint unique,
