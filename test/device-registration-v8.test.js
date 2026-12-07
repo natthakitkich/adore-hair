@@ -8,7 +8,7 @@ const code=source.slice(source.indexOf('  const deviceHistoryV8='),source.indexO
 assert.ok(code.includes('function checkDeviceRegistration'));
 function fixture({registered=false,failSave=false,failCheck=false}={}){
   const events={},requests=[],toasts=[],nodes=[];
-  let named=registered;
+  let named=registered,lookupFailed=failCheck;
   class Node{
     constructor(tag){this.tag=tag;this.children=[];this.listeners={};this.value='';this.open=false;}
     append(...children){this.children.push(...children);}
@@ -26,11 +26,11 @@ function fixture({registered=false,failSave=false,failCheck=false}={}){
       if(failSave)throw Error('save failure');
       const data=JSON.parse(options.body);named=true;return {success:true,registration_required:false,device_name:data.device_name};
     }
-    if(failCheck)throw Error('check failure');
+    if(lookupFailed)throw Error('check failure');
     return {registration_required:!named,platform:'iPhone / Safari'};
   }};
   vm.createContext(ctx);vm.runInContext(code+'\nthis.check=checkDeviceRegistration;',ctx);
-  return {ctx,events,requests,toasts,nodes,dialog:()=>nodes.find(n=>n.tag==='dialog'),form:()=>nodes.find(n=>n.tag==='form'),fields:()=>nodes.filter(n=>n.tag==='input'),button:()=>nodes.find(n=>n.tag==='button')};
+  return {ctx,events,requests,toasts,nodes,recover:()=>{lookupFailed=false;},dialog:()=>nodes.find(n=>n.tag==='dialog'),form:()=>nodes.find(n=>n.tag==='form'),fields:()=>nodes.filter(n=>n.tag==='input'),button:()=>nodes.find(n=>n.tag==='button')};
 }
 test('existing unnamed browser opens automatically, saves once, and closes without another prompt',async()=>{
   const f=fixture();await f.ctx.check();
@@ -58,4 +58,16 @@ test('authentication required closes dialog; concurrent checks do not duplicate 
  const f=fixture();await Promise.all([f.ctx.check(),f.ctx.check()]);
  assert.equal(f.requests.length,1);assert.equal(f.nodes.filter(n=>n.tag==='dialog').length,1);
  f.events['adore:login-required']();assert.equal(f.dialog().open,false);
+});
+
+test('automatic quiet retry recovers failed lookup and prompts without a refresh',async()=>{
+ const f=fixture({failCheck:true});await f.ctx.check(true);assert.equal(f.toasts.length,0);
+ f.recover();await f.ctx.check(true);assert.equal(f.dialog().open,true);assert.equal(f.ctx.loggedIn,true);
+ f.fields()[0].value='เครื่องทดสอบ';await f.form().onsubmit({preventDefault(){}});
+ const count=f.requests.length;await f.ctx.check(true);await f.ctx.check(true);
+ assert.equal(f.requests.length,count);assert.equal(f.dialog().open,false);
+});
+test('foreground polling and focus listeners call the registration check',()=>{
+ assert.match(source,/setInterval\(\(\)=>\{if\(!document.hidden\)void checkDeviceRegistration\(true\);\},15000\)/);
+ assert.match(source,/window.addEventListener\('focus',\(\)=>\{if\(!document.hidden\)void checkDeviceRegistration\(true\);\}\)/);
 });
