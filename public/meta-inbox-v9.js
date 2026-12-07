@@ -113,7 +113,7 @@ function openReview(c){
   if(!draft.name||!staff.value||!gender.value||!draft.date||!draft.time||!draft.service){error(Error('กรุณาระบุข้อมูลลูกค้า ช่าง เพศ วัน เวลา และบริการให้ครบ'));return;}
   if(draft.date<getTodayTH()){error(Error('ไม่สามารถนำคิวในอดีตไปจองใหม่'));return;}
   if(staff.value==='Bank'&&draft.service!==(gender.value==='male'?'ตัดผมชาย':'ตัดผมหญิง')){error(Error('บริการของ Bank ต้องตรงกับเพศลูกค้า'));return;}
-  const booking={...draft,stylist:staff.value,gender:gender.value,duration_minutes:60};
+  const booking={...draft,stylist:staff.value,gender:gender.value,duration_minutes:staff.value==='Bank'&&gender.value==='female'?120:60};
   if(staff.value==='Sindy'){if(!deposit.value){error(Error('กรุณาเลือกสถานะมัดจำ'));return;}const value=deposit.value==='none'?0:Math.round(Number(amount.value)*100);if(deposit.value!=='none'&&(!Number.isSafeInteger(value)||value<=0)){error(Error('กรุณาระบุยอดมัดจำ'));return;}booking.deposit={status:deposit.value,amount_satang:value};}
   if(c.possible_existing?.length){error(Error('พบคิวที่อาจซ้ำ กรุณาตรวจคิวเดิมก่อน หรือเลือกลบแจ้งเตือนหากลงแล้ว'));return;}
   busy=true;apply.disabled=true;x.disabled=true;
