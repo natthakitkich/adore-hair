@@ -302,6 +302,9 @@ const OWNER_ACTIONS = new Set([
 const DEPOSITS = STAFF_OPTIONS && process.env.SINDY_DEPOSITS === 'true';
 // Controlled rollout: V8 only when all existing prerequisites and the migration are ready.
 const HISTORY_V8 = MANAGED_SESSIONS && BOOKING_AUDIT && DEPOSITS && process.env.OWNER_DEVICE_HISTORY_V8 === 'true';
+// Ready mode shows the owner UI without touching Meta or requiring the V9 migration.
+const META_LIVE = HISTORY_V8 && META_INBOX.enabled && META_INBOX.configured;
+const META_READY = HISTORY_V8 && (META_LIVE || process.env.OWNER_META_INBOX_READY === 'true');
 function browserIdentity(req,res) {
   const values=String(req.headers.cookie||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith('adore_device='));
   let token=values.length===1?values[0].slice('adore_device='.length):'';
@@ -496,9 +499,15 @@ app.post('/owner/logout', route(async (req, res) => {
 // Audit records are metadata only. Cursor is an opaque decimal string, not a JS number.
 // Opt-in pilot. OAuth callback only records a short-lived authorization code;
  // exchanging it requires the same authenticated owner session, not a cross-site cookie.
-if(META_INBOX.enabled&&HISTORY_V8){
+if(META_READY){
+ app.get('/owner/meta-inbox/status',owner,route(async(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  if(!META_LIVE)return res.json({configured:false,connected:false,ready:true,count:null});
+  res.json(await metaInbox.status());
+ }));
+}
+if(META_LIVE){
  const sessionKey=req=>req.managedSession?.key;
- app.get('/owner/meta-inbox/status',owner,route(async(req,res)=>res.json(await metaInbox.status())));
  app.post('/owner/meta-inbox/start',owner,limit('meta-start',5,60000),route(async(req,res)=>{if((await metaInbox.status()).connected)throw problem('ร้านเชื่อมต่อ Meta แล้ว',409);res.json(metaInbox.start(sessionKey(req)));}));
  app.get('/owner/meta-inbox/callback',limit('meta-callback',30,60000),(req,res)=>{
   res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');
@@ -635,12 +644,12 @@ async function sendOwnerPage(res) {
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (STAFF_OPTIONS ? '<link rel="stylesheet" href="/free-slots.css">' : '') + (DEPOSITS ? '<link rel="stylesheet" href="/sindy-deposit.css">' : '') + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '<link rel="stylesheet" href="/owner-popup-close.css">' + (META_INBOX.enabled&&HISTORY_V8?'<link rel="stylesheet" href="/meta-inbox-v9.css">':'') + '</head>'
+    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (STAFF_OPTIONS ? '<link rel="stylesheet" href="/free-slots.css">' : '') + (DEPOSITS ? '<link rel="stylesheet" href="/sindy-deposit.css">' : '') + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '<link rel="stylesheet" href="/owner-popup-close.css">' + (META_READY?'<link rel="stylesheet" href="/meta-inbox-v9.css">':'') + '</head>'
   );
 
   html = html.replace(
     /<\/body\s*>/i,
-    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + (STAFF_OPTIONS ? '<script src="/free-slots.js"></script>' : '') + (HISTORY_V8 ? '<script src="/customer-history-v8.js"></script>' : '') + '<script src="/owner-popup-close.js"></script>' + (META_INBOX.enabled&&HISTORY_V8?'<script src="/meta-inbox-v9.js"></script>':'') + '</body>'
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + (STAFF_OPTIONS ? '<script src="/free-slots.js"></script>' : '') + (HISTORY_V8 ? '<script src="/customer-history-v8.js"></script>' : '') + '<script src="/owner-popup-close.js"></script>' + (META_READY?'<script src="/meta-inbox-v9.js"></script>':'') + '</body>'
   );
 
   res.setHeader('Cache-Control', 'no-store');
@@ -656,7 +665,8 @@ app.get(
 
 // Public policy documents: no owner session or customer data needed.
 for (const [url, file] of [['/privacy','privacy.html'],['/terms','terms.html'],['/data-deletion','data-deletion.html']]) {
-  app.get(url, (_req,res)=>res.sendFile(path.join(PUBLIC_DIR,file)));
+  // Do not publish unapproved drafts, including their direct static filenames.
+  app.get([url,'/'+file], (_req,res)=>process.env.OWNER_POLICY_PUBLISHED==='true'?res.sendFile(path.join(PUBLIC_DIR,file)):res.status(404).send('เอกสารยังไม่เผยแพร่'));
 }
 
 // Retired customer booking and LINE endpoints remain explicitly unavailable.
