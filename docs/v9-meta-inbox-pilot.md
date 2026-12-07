@@ -18,5 +18,8 @@ Reviewed import directly calls V8 validated booking creation with same device au
 - App ID 1918571966224503; Facebook Login configuration ID 1178450491301268. The owner tester invitation is pending. Do not store an exposed App Secret; rotate it and enter the new value directly in Render. Shop Page ID is still required to enforce the allowlist.
 - Public policy pages are implemented in this branch as drafts; confirm the shop's data-handling responsibilities, contact and actual deletion procedure before publishing them. No live permission approval yet.
 
+## Ready-only production release
+Set OWNER_META_INBOX_READY=true to show the calendar entry without any Meta credential or V9 database dependency. Leave OWNER_META_INBOX=false until credentials, migration, authorization and live tests are complete. OWNER_POLICY_PUBLISHED remains false until owner confirms policy content and contact. The three drafts are stored outside public static files. Existing owner sessions and booking database are unchanged.
+
 ## Release gates
 SQL preflight in rollback-only transaction with synthetic records passed count, lease, dismissal, same-message suppression, new revision, atomic import, duplicate import guard, V8 audit and anonymous access checks. Keep feature off until CI, real Page/IG permissions, live login, expiry/reconnect, duplicate warnings and mobile UI are tested. No real account authorization or production migration performed yet.
