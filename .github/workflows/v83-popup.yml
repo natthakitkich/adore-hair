@@ -1,0 +1,22 @@
+name: V8.3 sticky popup regression
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  popup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Browser scroll and close controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          browser=$(command -v google-chrome || command -v chromium)
+          for size in 390,844 1280,900; do
+            for scheme in light dark; do
+              flags=()
+              if [ "$scheme" = dark ]; then flags+=(--force-dark-mode); fi
+              "$browser" --headless --no-sandbox --disable-gpu "${flags[@]}" --virtual-time-budget=5000 --window-size="$size" --dump-dom "file://$PWD/test/fixtures/v83-popup.html" > /tmp/v83-popup.html
+              grep -F '<pre id="result">V83_POPUP_PASS</pre>' /tmp/v83-popup.html || { grep '<pre id="result">' /tmp/v83-popup.html; exit 1; }
+            done
+          done
