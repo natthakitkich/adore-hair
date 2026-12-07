@@ -21,7 +21,7 @@ const ownerFetch=async(path,opts={})=>{
 (async()=>{const $=id=>document.getElementById(id),check=(v,m)=>{if(!v)throw Error(m);};const wait=ms=>new Promise(r=>setTimeout(r,ms));const clickText=(node,text)=>{const b=[...node.querySelectorAll('button')].find(b=>b.textContent===text);check(b,'missing '+text);b.click();};
 try{
  await wait(150);const menu=$('metaInboxOpen');check(menu.parentElement.classList.contains('calendar-manage-row'),'calendar placement');check(!$('ownerSettingsActions').contains(menu),'settings clutter');check(menu.textContent.includes('เชื่อม Facebook / IG'),'onboarding label');
- menu.click();await wait(150);const d=$('metaInboxDialog');clickText(d,'เชื่อมต่อ Meta');await wait(150);check(d.querySelector('a').hostname==='www.facebook.com','official login');clickText(d,'ตรวจสอบการเชื่อมต่อ');await wait(300);check(menu.querySelector('.meta-inbox-badge').textContent==='1'&&!menu.querySelector('.meta-inbox-badge').hidden,'badge one');
+ menu.click();await wait(150);const d=$('metaInboxDialog');clickText(d,'เชื่อมต่อ Meta');await wait(150);check(d.querySelector('a').hostname==='www.facebook.com','official login');window.dispatchEvent(new Event('focus'));await wait(300);check(menu.querySelector('.meta-inbox-badge').textContent==='1'&&!menu.querySelector('.meta-inbox-badge').hidden,'badge one');
  clickText(d,'ลบแจ้งเตือน');await wait(250);check(menu.querySelector('.meta-inbox-badge').hidden,'badge dismissed');
  pending=[candidate];clickText(d,'คัดกรองข้อความ');await wait(250);clickText(d,'ลงคิว');await wait(100);
  const form=d.querySelector('form');check(form,'review form');const selects=[...form.querySelectorAll('select')];selects[1].value='male';clickText(form,'ยืนยันลงคิว');await wait(250);
