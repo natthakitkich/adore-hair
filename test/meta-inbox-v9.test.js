@@ -10,7 +10,7 @@ test('extract explicit facts without inventing missing fields',()=>{
 });
 test('relative/ambiguous dates never become confirmed bookings, cancellations and old threads ignored',()=>{
  const x=extractCandidate([msg('จองพรุ่งนี้ 13:30 หรือ 15:30'),msg('ได้ค่ะ','page')],accounts,'instagram','t',now);
- assert.equal(x.suggested.date,'');assert.equal(x.suggested.time,'');assert.equal(x.ambiguous,true);assert.equal(x.possible_reply,true);
+ assert.equal(x.suggested.date,'2026-12-08');assert.equal(x.suggested.time,'');assert.equal(x.ambiguous,true);assert.equal(x.possible_reply,true);
  assert.equal(extractCandidate([msg('จองคิว', 'customer',-1000),msg('ยกเลิกคิว')],accounts,'messenger','t',now),null);
  assert.equal(extractCandidate([msg('จองคิว','customer',-31*86400000)],accounts,'messenger','t',now),null);
  assert.equal(extractCandidate([msg('จองคิว','page')],accounts,'messenger','t',now),null);
@@ -46,4 +46,21 @@ test('OAuth state is bound to initiating session; encrypted shared connection se
 });
 test('feature gate and missing credentials refuse provider access',()=>{
  const missing=metaSettings({},new URL('https://example.com'));assert.equal(missing.configured,false);assert.throws(()=>makeMetaInbox({settings:missing}).start('a'));
+});
+
+test('Thai dates use message Bangkok day, including Buddhist year and Thai digits',()=>{
+ const sent=Date.parse('2026-12-07T18:30:00Z'),scan=sent+48*3600000;
+ const m={message:'จองพรุ่งนี้ บ่าย ๒ โมงครึ่ง',from:{id:'customer'},created_time:new Date(sent).toISOString()};
+ const x=extractCandidate([m],accounts,'messenger','t',scan);
+ assert.equal(x.suggested.date,'2026-12-09');assert.equal(x.suggested.time,'14:30');
+ const y=extractCandidate([msg('จอง ๑๐ ธ.ค. ๒๕๖๙ 14 นาฬิกา 30 นาที')],accounts,'messenger','t',now);
+ assert.equal(y.suggested.date,'2026-12-10');assert.equal(y.suggested.time,'14:30');
+ const z=extractCandidate([msg('จอง 10 ธ.ค. 2569 บ่าย 2 โมง 15 นาที')],accounts,'messenger','t',now);
+ assert.equal(z.suggested.time,'14:15');
+});
+test('ambiguous or invalid dates and times are not guessed',()=>{
+ const x=extractCandidate([msg('จองวันนี้หรือพรุ่งนี้ 2 โมง')],accounts,'messenger','t',now);
+ assert.equal(x.suggested.date,'');assert.equal(x.suggested.time,'');assert.equal(x.ambiguous,true);
+ const y=extractCandidate([msg('จอง 31 ก.พ. 2570')],accounts,'messenger','t',now);
+ assert.equal(y.suggested.date,'');
 });
