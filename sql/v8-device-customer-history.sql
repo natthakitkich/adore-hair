@@ -47,7 +47,7 @@ returns jsonb language plpgsql security invoker set search_path to pg_catalog,pg
 declare s adore_owner_security.owner_sessions%rowtype; d uuid; rows jsonb;
 begin
  if p_key is null or p_key !~ '^[0-9a-f]{64}$' or p_browser is null or p_browser !~ '^[0-9a-f]{64}$'
- or p_platform is null or length(p_platform) not between 1 and 80 or p_action is null or p_action not in ('bind','list','rename') then
+ or p_platform is null or length(p_platform) not between 1 and 80 or p_action is null or p_action not in ('bind','list','rename','register') then
   raise exception 'Invalid device input' using errcode='22023'; end if;
  select * into s from adore_owner_security.owner_sessions where session_key=p_key and expires_at>clock_timestamp() for update;
  if not found then return jsonb_build_object('status',401); end if;
@@ -59,8 +59,16 @@ begin
  else
   update adore_owner_security.device_registry_v8 set last_seen=clock_timestamp() where id=d and last_seen<clock_timestamp()-interval '1 minute';
  end if;
+ if p_action='register' then
+  if p_name is null or length(btrim(p_name)) not between 1 and 100 or length(coalesce(p_owner,''))>100 or length(coalesce(p_model,''))>100 then
+   raise exception 'Invalid device name' using errcode='22023'; end if;
+  -- Current authenticated session only; repeated requests cannot overwrite an existing registration.
+  update adore_owner_security.device_registry_v8
+   set device_name=btrim(p_name),owner_name=nullif(btrim(p_owner),''),model=nullif(btrim(p_model),'')
+   where id=d and nullif(btrim(device_name),'') is null;
+ end if;
  if p_action='rename' then
-  if p_id is null or length(coalesce(p_name,''))>100 or length(coalesce(p_owner,''))>100 or length(coalesce(p_model,''))>100 then
+  if p_id is null or p_name is null or length(btrim(p_name)) not between 1 and 100 or length(coalesce(p_owner,''))>100 or length(coalesce(p_model,''))>100 then
    raise exception 'Invalid name' using errcode='22023'; end if;
   select device_v8 into d from adore_owner_security.owner_sessions where id=p_id and expires_at>clock_timestamp();
   if d is null then return jsonb_build_object('status',404); end if;
@@ -72,7 +80,10 @@ begin
   into rows from adore_owner_security.owner_sessions x left join adore_owner_security.device_registry_v8 r on r.id=x.device_v8 where x.expires_at>clock_timestamp();
   return jsonb_build_object('status',200,'devices',rows);
  end if;
- return jsonb_build_object('status',200,'device_id',d);
+ select jsonb_build_object('status',200,'device_id',r.id,'device_name',r.device_name,'owner_name',r.owner_name,'model',r.model,'platform',r.platform,
+ 'registration_required',nullif(btrim(r.device_name),'') is null) into rows
+ from adore_owner_security.device_registry_v8 r where r.id=d;
+ return rows;
 end $$;
 
 -- Only store booking fields relevant to auditing, never notes, raw phone, slips, or session tokens.
