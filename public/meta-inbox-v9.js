@@ -68,7 +68,7 @@ async function refresh(){
   }));
  }else{
   status.textContent='เชื่อมต่อ '+[data.page,data.instagram?'Instagram @'+data.instagram:'ยังไม่พบ Instagram ที่ผูกกับเพจ'].join(' · ');
-  controls.append(button('คัดกรองข้อความ',()=>void scan(true)));const disconnect=el('details');disconnect.append(el('summary','จัดการการเชื่อมต่อ'));const pass=el('input');pass.type='password';pass.placeholder='รหัสผ่านเจ้าของร้าน';pass.autocomplete='off';disconnect.append(pass,button('ยกเลิกการเชื่อมต่อทุกเครื่อง',async()=>{if(!pass.value||!confirm('ยกเลิกการเชื่อมต่อ Meta และล้างแจ้งเตือนของร้านทุกเครื่อง?'))return;try{await api('disconnect',true,{owner_password:pass.value});pass.value='';await refresh();}catch(e){error(e);}}));controls.append(disconnect);void scan(false);
+  controls.append(button('คัดกรองข้อความ',()=>void scan(true)));const disconnect=el('details');disconnect.append(el('summary','จัดการการเชื่อมต่อ'));const pass=el('input');pass.type='password';pass.placeholder='รหัสผ่านเจ้าของร้าน';pass.autocomplete='off';disconnect.append(pass,button('ยกเลิกการเชื่อมต่อทุกเครื่อง',async()=>{if(!pass.value||!confirm('ยกเลิกการเชื่อมต่อ Meta และล้างแจ้งเตือนของร้านทุกเครื่อง?'))return;try{await api('disconnect',true,{owner_password:pass.value});pass.value='';await refresh();}catch(e){error(e);}}));controls.append(disconnect);await scan(false);
  }
  }catch(e){if(id===serial)error(e);}
 }
@@ -92,6 +92,7 @@ async function scan(sync=false){
  }catch(e){if(id===serial)error(e);}finally{busy=false;}
 }
 function openReview(c){
+ if(busy)return;
  review.replaceChildren();list.hidden=true;const h=el('h3','ตรวจข้อมูลก่อนจอง');review.append(h);
  review.append(el('p',c.display_name+' · '+(c.channel==='instagram'?'Instagram':'Facebook')));
  for(const m of c.excerpt||[]){const t=el('p',m.text,'meta-inbox-excerpt');review.append(t);}
