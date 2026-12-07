@@ -335,7 +335,7 @@
   // Registration is independent of login. The database, not localStorage, decides
   // whether a browser already has a name. Never revoke sessions to migrate them.
   const deviceHistoryV8=document.documentElement.dataset.deviceHistoryV8==='true';
-  let registrationDialog=null,registrationCheck=null;
+  let registrationDialog=null,registrationCheck=null,registrationConfirmed=false;
   function displayDeviceRegistration(info){
     if(!loggedIn||info.registration_required!==true||registrationDialog?.open)return;
     const dialog=document.createElement('dialog');dialog.id='ownerDeviceRegistrationDialog';
@@ -363,6 +363,7 @@
       try{
         const result=await call('/owner/device-registration',{method:'POST',body:JSON.stringify(data)});
         if(result.success!==true||result.registration_required!==false||!result.device_name)throw Error('ยังยืนยันการบันทึกไม่ได้ กรุณาลองใหม่');
+        registrationConfirmed=true;
         if(dialog.open)dialog.close();
         showToast('บันทึกชื่ออุปกรณ์เรียบร้อย');
       }catch(error){
@@ -371,21 +372,22 @@
     };
     dialog.showModal();fields[0].focus();
   }
-  function checkDeviceRegistration(){
-    if(!deviceHistoryV8||!loggedIn||registrationDialog?.open)return Promise.resolve();
+  function checkDeviceRegistration(quiet=false){
+    if(!deviceHistoryV8||!loggedIn||registrationConfirmed||registrationDialog?.open)return Promise.resolve();
     if(registrationCheck)return registrationCheck;
     registrationCheck=(async()=>{
       try{
         const info=await call('/owner/device-registration',{cache:'no-store'});
         if(loggedIn&&info.registration_required===true)displayDeviceRegistration(info);
+        else if(loggedIn&&info.registration_required===false)registrationConfirmed=true;
       }catch(error){
         // A registration lookup outage is not a reason to log out a valid session.
-        if(loggedIn)showToast('ตรวจสอบชื่ออุปกรณ์ไม่ได้ กรุณารีเฟรชเพื่อลองใหม่');
+        if(loggedIn&&!quiet)showToast('ตรวจสอบชื่ออุปกรณ์ไม่ได้ ระบบจะลองใหม่อัตโนมัติ');
       }finally{registrationCheck=null;}
     })();
     return registrationCheck;
   }
-  document.addEventListener('adore:login-required',()=>{if(registrationDialog?.open)registrationDialog.close();});
+  document.addEventListener('adore:login-required',()=>{registrationConfirmed=false;if(registrationDialog?.open)registrationDialog.close();});
   window.addEventListener('pageshow',event=>{if(event.persisted)void checkDeviceRegistration();});
   async function start() {
     loggedIn = true;
@@ -924,6 +926,10 @@
   }
 
   setInterval(refresh, 15000);
+  // Independent of booking refresh; retry a pending registration automatically.
+  // Never reload the page or interrupt authentication merely to request a name.
+  if(deviceHistoryV8)setInterval(()=>{if(!document.hidden)void checkDeviceRegistration(true);},15000);
+  window.addEventListener('focus',()=>{if(!document.hidden)void checkDeviceRegistration(true);});
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
