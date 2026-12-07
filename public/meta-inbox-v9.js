@@ -15,7 +15,7 @@ const header=el('div',undefined,'meta-inbox-header'),x=button('×',()=>dialog.cl
 const body=el('div',undefined,'meta-inbox-body'),status=el('p','','meta-inbox-status');status.setAttribute('role','status');
 const controls=el('div',undefined,'meta-inbox-actions'),list=el('div'),review=el('div');
 body.append(status,controls,list,review,button('ปิด',()=>dialog.close()));dialog.append(header,body);document.body.append(dialog);
-let busy=false,serial=0,statusBusy=false,lastSync=0,listCount=null,listScan=null,viewConnected=false;
+let busy=false,serial=0,statusBusy=false,lastSync=0,listCount=null,listScan=null,viewConnected=false,oauthPendingUntil=0,oauthChecking=false;
 async function api(path,post=false,payload={}){const res=await ownerFetch('/owner/meta-inbox/'+path,{cache:'no-store',...(post?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{})});const data=await res.json().catch(()=>null);if(!res.ok)throw Error(data?.error||'ทำรายการไม่สำเร็จ');return data;}
 function error(e){status.textContent=e.message||'ทำรายการไม่สำเร็จ';}
 function showCount(data){
@@ -33,6 +33,19 @@ async function updateCount(sync=false){
  }catch{badge.hidden=true;}finally{statusBusy=false;}
 }
 const key=c=>({channel:c.channel,conversation_id:c.conversation_id,revision:c.revision});
+async function finishOAuth(automatic=false){
+ if(!oauthPendingUntil||oauthChecking||busy||!dialog.open||document.hidden||!loginOverlay.classList.contains('hidden'))return;
+ if(Date.now()>=oauthPendingUntil){oauthPendingUntil=0;await refresh();status.textContent='คำขอเชื่อมต่อหมดอายุ กรุณาเริ่มใหม่';return;}
+ oauthChecking=true;busy=true;const id=serial;
+ try{
+  const result=await api('finish',true);
+  if(id!==serial||!dialog.open)return;
+  if(result.connected){oauthPendingUntil=0;busy=false;await refresh();void updateCount(true);}
+  else if(!result.pending){oauthPendingUntil=0;busy=false;await refresh();status.textContent='ยังไม่พบการอนุญาต กรุณาเริ่มเชื่อมต่อใหม่';}
+  else if(!automatic)status.textContent='กรุณาทำรายการอนุญาตในแท็บ Meta ให้เสร็จ';
+ }catch(e){if(id===serial&&dialog.open){oauthPendingUntil=0;busy=false;await refresh();error(e);}}
+ finally{oauthChecking=false;busy=false;}
+}
 async function refresh(){
  const id=++serial;controls.replaceChildren();list.hidden=false;list.replaceChildren();review.replaceChildren();status.textContent='กำลังตรวจสอบการเชื่อมต่อ…';
  try{
@@ -47,10 +60,10 @@ async function refresh(){
     const {url}=await api('start',true);if(id!==serial||!dialog.open)return;
     const u=new URL(url);if(u.protocol!=='https:'||u.hostname!=='www.facebook.com')throw Error('ลิงก์เข้าสู่ระบบไม่ถูกต้อง');
     const link=el('a','เปิดหน้าล็อกอิน Meta');link.href=u.href;link.target='_blank';link.rel='noopener noreferrer';
-    controls.replaceChildren(link,button('ตรวจสอบการเชื่อมต่อ',async()=>{
-     if(busy)return;busy=true;
-     try{const result=await api('finish',true);if(result.connected){busy=false;await refresh();void updateCount(true);}else status.textContent='ยังไม่ได้รับการอนุญาต กรุณาทำรายการในแท็บ Meta ให้เสร็จ';}catch(e){error(e);}finally{busy=false;}
-    }));status.textContent='เปิดหน้าล็อกอิน แล้วกลับมากดตรวจสอบการเชื่อมต่อ';
+    oauthPendingUntil=Date.now()+10*60*1000;
+    controls.replaceChildren(link,button('ตรวจสอบการเชื่อมต่อ',()=>void finishOAuth(false)));
+    status.textContent='เปิดหน้าล็อกอิน Meta เมื่ออนุญาตเสร็จให้กลับมายังหน้านี้ ระบบจะตรวจสอบเอง';
+
    }catch(e){error(e);}finally{busy=false;}
   }));
  }else{
@@ -114,12 +127,13 @@ function openReview(c){
  }
 }
 dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
-dialog.addEventListener('close',()=>{serial++;list.hidden=false;list.replaceChildren();review.replaceChildren();controls.replaceChildren();});
+dialog.addEventListener('close',()=>{oauthPendingUntil=0;serial++;list.hidden=false;list.replaceChildren();review.replaceChildren();controls.replaceChildren();});
 document.addEventListener('adore:login-required',()=>{badge.hidden=true;if(dialog.open)dialog.close();});
 setInterval(()=>void updateCount(true),15000);
 new MutationObserver(()=>{if(loginOverlay.classList.contains('hidden'))void updateCount(true);}).observe(loginOverlay,{attributes:true,attributeFilter:['class']});
 void updateCount(true);
-window.addEventListener('focus',()=>void updateCount(true));
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void updateCount(true);});
+window.addEventListener('focus',()=>{void finishOAuth(true);void updateCount(true);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){void finishOAuth(true);void updateCount(true);}});
+setInterval(()=>void finishOAuth(true),8000);
 window.addEventListener('pageshow',()=>void updateCount(true));
 })();
