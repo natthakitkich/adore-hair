@@ -1,0 +1,29 @@
+<!doctype html><html lang="th"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../../public/style.css"><link rel="stylesheet" href="../../public/liquid-glass.css"><link rel="stylesheet" href="../../public/owner-audit.css"><link rel="stylesheet" href="../../public/owner-devices.css"><link rel="stylesheet" href="../../public/owner-popup-close.css"></head><body><form id="bookingForm"></form>
+<dialog id="ownerAuditDialog"><h2>ประวัติคิว</h2><div id="longAudit" style="height:2400px">ประวัติ</div><button id="auditBottom" type="button">ปิด</button></dialog>
+<dialog id="ownerSettingsDialog"><h2>ตั้งค่า</h2><div style="height:2400px"></div><button id="settingsBottom" type="button">ปิด</button></dialog>
+<dialog id="ownerDevicesDialog"><h2>อุปกรณ์</h2><div class="owner-device-list"><div style="height:2400px"></div></div><div class="owner-device-footer"><button id="deviceBottom">ปิด</button></div></dialog>
+<div id="editOverlay" class="overlay hidden"><div class="modal"><div class="modalBody"><h2>แก้ไขคิว</h2><div style="height:2400px;flex:none"></div><button id="closeEdit">ปิด</button></div></div></div>
+<dialog id="ownerDeviceRegistrationDialog"><h2>ตั้งชื่อ</h2></dialog>
+<pre id="result">PENDING</pre><script src="../../public/owner-popup-close.js"></script><script>
+document.addEventListener('DOMContentLoaded',()=>{
+ const $=id=>document.getElementById(id);
+ const check=(v,m)=>{if(!v)throw Error(m);};
+ try {
+ for(const [id,bodySelector,bottomId] of [['ownerAuditDialog','.owner-popup-scroll','auditBottom'],['ownerSettingsDialog','.owner-popup-scroll','settingsBottom'],['ownerDevicesDialog','.owner-device-list','deviceBottom']]){
+  const d=$(id),button=d.querySelector('.owner-popup-x');check(button,'missing X '+id);d.showModal();
+  const scroller=d.querySelector(bodySelector),top=button.getBoundingClientRect().top;
+  check(scroller.scrollHeight>scroller.clientHeight,'not scrollable '+id);
+  scroller.scrollTop=1000;check(scroller.scrollTop>0,'scroll failed '+id);
+  check(Math.abs(button.getBoundingClientRect().top-top)<1,'X moved '+id);
+  check(d.contains($(bottomId)),'bottom close removed '+id);
+  button.click();check(!d.open,'X not closed '+id);
+ }
+ const overlay=$('editOverlay'),bottom=$('closeEdit');let calls=0;bottom.onclick=()=>{calls++;overlay.classList.add('hidden');};
+ overlay.classList.remove('hidden');const x=overlay.querySelector('.owner-popup-x'),scroll=overlay.querySelector('.modalBody');
+ const top=x.getBoundingClientRect().top;scroll.scrollTop=1000;check(scroll.scrollTop>0,'overlay not scrollable');
+ check(Math.abs(x.getBoundingClientRect().top-top)<1,'overlay X moved');x.click();check(calls===1&&overlay.classList.contains('hidden'),'must reuse original close');
+ check(!$('ownerDeviceRegistrationDialog').querySelector('.owner-popup-x'),'mandatory registration bypass');
+ $('result').textContent='V83_POPUP_PASS';
+ }catch(e){$('result').textContent='V83_POPUP_FAIL: '+e.message;}
+});
+</script></body></html>
