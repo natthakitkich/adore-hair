@@ -495,60 +495,91 @@
     dialog.id = 'ownerDevicesDialog';
     dialog.setAttribute('aria-label','จัดการอุปกรณ์');
     const heading = document.createElement('h2'); heading.textContent = 'อุปกรณ์ที่เข้าสู่ระบบ';
-    const list = document.createElement('div');
+    const list = document.createElement('div'); list.className='owner-device-list';
     const all = document.createElement('button'); all.type = 'button'; all.className = 'ghost'; all.textContent = 'ออกจากระบบทุกอุปกรณ์';
     const close = document.createElement('button'); close.type = 'button'; close.className = 'ghost'; close.textContent = 'ปิด';
+    close.autofocus=true;
     close.onclick = () => dialog.close();
-    dialog.append(heading,list,all,close);
+    const footer=document.createElement('div');footer.className='owner-device-footer';footer.append(all,close);
+    dialog.append(heading,list,footer);
     document.body.append(dialog);
     document.addEventListener('adore:login-required', () => { if (dialog.open) dialog.close(); list.replaceChildren(); });
+    const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;};
+    const formatDeviceDate=value=>{if(!value)return '—';const d=new Date(value);return Number.isNaN(d.getTime())?'—':d.toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',year:'2-digit',hour:'2-digit',minute:'2-digit'});};
+    const shortPlatform=value=>{
+      const parts=String(value||'').split('/').map(x=>x.trim()).filter(Boolean);
+      const kind=parts.includes('iPhone')?'iPhone':parts.includes('iPad')?'iPad':parts.includes('iOS')||parts.includes('iPadOS')?'iPhone / iPad':parts.includes('macOS')?'Mac':parts[0]||'ไม่ทราบประเภท';
+      const browser=parts.at(-1);
+      return parts.length>1&&browser!==kind?kind+' · '+browser:kind;
+    };
     async function loadDevices() {
       const data = await call('/owner/devices');
       if (!loggedIn) return;
       list.replaceChildren();
-      for (const device of data.devices) {
-        const row = document.createElement('div'); row.className = 'owner-device-row';
-        const label = document.createElement('p');
-        const v8=document.documentElement.dataset.deviceHistoryV8==='true';
-        label.textContent = (v8&&device.device_name?device.device_name:device.label) + (device.current ? ' (อุปกรณ์นี้)' : '') + ' · หมดอายุ ' + new Date(device.expires_at).toLocaleString('th-TH');
+      const v8=document.documentElement.dataset.deviceHistoryV8==='true';
+      const devices=[...data.devices].sort((a,b)=>Number(b.current)-Number(a.current));
+      heading.textContent='อุปกรณ์ ('+devices.length+')';
+      if(!devices.length)list.append(el('p','owner-device-empty','ไม่พบอุปกรณ์'));
+      for (const device of devices) {
+        const row=el('details','owner-device-row');
+        if(device.current)row.classList.add('owner-device-current');
+        const summary=el('summary','owner-device-summary');
+        const identity=el('div','owner-device-identity');
+        const nameLine=el('div','owner-device-name-line');
+        nameLine.append(el('strong','owner-device-name',v8?(device.device_name||'ยังไม่ตั้งชื่อ'):(device.label||'อุปกรณ์')));
+        if(device.current)nameLine.append(el('span','owner-device-current-label','เครื่องนี้'));
+        const subtitle=[shortPlatform(device.platform||device.label)];
+        if(v8&&!device.device_name&&!device.device_id)subtitle.push('รอลงทะเบียน');
+        identity.append(nameLine,el('p','owner-device-subtitle',subtitle.join(' · ')));
+        summary.append(identity,el('span','owner-device-chevron','›'));
+        row.append(summary);
+        const content=el('div','owner-device-expanded');
+        const facts=el('dl','owner-device-facts');
+        const addFact=(label,value)=>{if(value){facts.append(el('dt','',label),el('dd','',value));}};
         if(v8){
-          const info=document.createElement('span');
-          info.textContent=[device.platform||device.label,device.model?'รุ่น: '+device.model+' (ผู้ใช้ระบุ)':null,device.owner_name?'ผู้รับผิดชอบ: '+device.owner_name:null,device.device_id?'รหัส '+device.device_id.slice(-8):'ยังไม่ได้ลงทะเบียน',device.last_seen?'ตรวจพบล่าสุด '+new Date(device.last_seen).toLocaleString('th-TH'):null].filter(Boolean).join(' · ');
-          label.append(document.createElement('br'),info);
+          addFact('รุ่นเครื่อง',device.model?device.model+' (ระบุเอง)':null);
+          addFact('ผู้รับผิดชอบ',device.owner_name);
+          addFact('ระบบ / เบราว์เซอร์',device.platform||device.label);
+          addFact('ตรวจพบล่าสุด',device.last_seen?formatDeviceDate(device.last_seen):null);
+          addFact('รหัสเครื่อง',device.device_id?device.device_id.slice(-8):null);
         }
-        const revoke = document.createElement('button');
-        revoke.type = 'button'; revoke.className = 'ghost'; revoke.textContent = 'ออกจากระบบ';
-        revoke.onclick = async () => {
-          if (!window.confirm('ออกจากระบบอุปกรณ์นี้?')) return;
-          revoke.disabled = true;
-          try {
-            await call('/owner/devices/revoke', {method:'POST',body:JSON.stringify({id:device.id})});
-            if (device.current) location.reload(); else await loadDevices();
-          } catch (e) { showToast(e.message); revoke.disabled = false; }
+        addFact('หมดอายุเซสชัน',formatDeviceDate(device.expires_at));
+        content.append(facts);
+        const actions=el('div','owner-device-actions');
+        const revoke=el('button','ghost','ออกจากระบบ');revoke.type='button';
+        revoke.onclick=async()=>{
+          if(!window.confirm('ออกจากระบบอุปกรณ์นี้?'))return;
+          revoke.disabled=true;
+          try{
+            await call('/owner/devices/revoke',{method:'POST',body:JSON.stringify({id:device.id})});
+            if(device.current)location.reload();else await loadDevices();
+          }catch(e){showToast(e.message);revoke.disabled=false;}
         };
-        row.append(label);
         if(v8&&device.device_id){
-          const rename=document.createElement('button');rename.type='button';rename.className='ghost';rename.textContent='ตั้งชื่อ / แก้ไข';
+          const rename=el('button','ghost','แก้ไขชื่อ');rename.type='button';
           rename.onclick=()=>{
-            if(row.querySelector('form'))return;
-            const form=document.createElement('form');
-            const inputs=[['device_name','ชื่ออุปกรณ์',device.device_name],['owner_name','ชื่อผู้รับผิดชอบ',device.owner_name],['model','รุ่นเครื่อง (ระบุเอง)',device.model]].map(([key,title,value])=>{
-              const field=document.createElement('label');field.textContent=title;
-              const input=document.createElement('input');input.type='text';input.maxLength=100;input.value=value||'';input.name=key;field.append(input);form.append(field);return input;
+            if(content.querySelector('form'))return;
+            const form=el('form','owner-device-edit');
+            const inputs=[['device_name','ชื่ออุปกรณ์',device.device_name],['owner_name','ผู้รับผิดชอบ (ไม่บังคับ)',device.owner_name],['model','รุ่นเครื่อง (ไม่บังคับ)',device.model]].map(([key,title,value])=>{
+              const field=el('label','',title);
+              const input=document.createElement('input');input.type='text';input.maxLength=100;input.value=value||'';input.name=key;input.required=key==='device_name';field.append(input);form.append(field);return input;
             });
-            const save=document.createElement('button');save.type='submit';save.textContent='บันทึก';
-            const cancel=document.createElement('button');cancel.type='button';cancel.className='ghost';cancel.textContent='ยกเลิก';cancel.onclick=()=>form.remove();
-            form.append(save,cancel);row.append(form);inputs[0].focus();
+            const buttons=el('div','owner-device-actions');
+            const save=el('button','primary','บันทึก');save.type='submit';
+            const cancel=el('button','ghost','ยกเลิก');cancel.type='button';cancel.onclick=()=>form.remove();
+            buttons.append(save,cancel);form.append(buttons);content.append(form);inputs[0].focus();
             form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await call('/owner/devices/rename',{method:'POST',body:JSON.stringify({id:device.id,...Object.fromEntries(inputs.map(i=>[i.name,i.value]))})});await loadDevices();}catch(error){showToast(error.message);save.disabled=false;}};
           };
-          row.append(rename);
-        }
-        row.append(revoke); list.append(row);
+          actions.append(rename);
+        }else if(v8){content.append(el('p','owner-device-subtitle','เปิดเว็บจากเครื่องนั้นเพื่อตั้งชื่อ'));}
+        actions.append(revoke);content.append(actions);row.append(content);list.append(row);
+        row.addEventListener('toggle',()=>{if(row.open)for(const other of list.querySelectorAll('details[open]'))if(other!==row)other.open=false;});
       }
+      list.scrollTop=0;
     }
     button.onclick = async () => {
       if (settingsDialog.open) settingsDialog.close();
-      try { await loadDevices(); if (loggedIn && !dialog.open) dialog.showModal(); }
+      try { await loadDevices(); if (loggedIn && !dialog.open){dialog.showModal();list.scrollTop=0;close.focus({preventScroll:true});} }
       catch (e) { showToast(e.message); }
     };
     all.onclick = async () => {
