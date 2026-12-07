@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {extractCandidate,metaSettings,makeMetaInbox} from '../lib/meta-inbox-v9.js';
+const now=Date.parse('2026-12-07T08:00:00Z');
+const msg=(message,id='customer',offset=0)=>({message,from:{id,name:'Test'},created_time:new Date(now+offset).toISOString()});
+const accounts=new Set(['page','ig']);
+test('extract explicit facts without inventing missing fields',()=>{
+ const x=extractCandidate([msg('จองคิว Bank 2026-12-10 13:30 ตัดผมชาย\nชื่อ: สมชาย\n0891234567')],accounts,'messenger','t',now);
+ assert.equal(x.needs_review,true);assert.deepEqual(x.suggested,{name:'สมชาย',phone:'0891234567',date:'2026-12-10',time:'13:30',stylist:'Bank',service:'ตัดผมชาย'});
+});
+test('relative/ambiguous dates never become confirmed bookings, cancellations and old threads ignored',()=>{
+ const x=extractCandidate([msg('จองพรุ่งนี้ 13:30 หรือ 15:30'),msg('ได้ค่ะ','page')],accounts,'instagram','t',now);
+ assert.equal(x.suggested.date,'');assert.equal(x.suggested.time,'');assert.equal(x.ambiguous,true);assert.equal(x.possible_reply,true);
+ assert.equal(extractCandidate([msg('จองคิว', 'customer',-1000),msg('ยกเลิกคิว')],accounts,'messenger','t',now),null);
+ assert.equal(extractCandidate([msg('จองคิว','customer',-31*86400000)],accounts,'messenger','t',now),null);
+ assert.equal(extractCandidate([msg('จองคิว','page')],accounts,'messenger','t',now),null);
+});
+const settings=metaSettings({OWNER_META_INBOX:'true',META_APP_ID:'123',META_APP_SECRET:'synthetic-secret-12345',META_PAGE_ID:'456'},new URL('https://example.com'));
+test('OAuth only exchanges a valid single-use state for initiating owner session; tokens remain server-side',async()=>{
+ let calls=[];
+ const fetcher=async(url,options)=>{calls.push({url,options});const path=url.pathname;
+ const data=path.endsWith('/oauth/access_token')?{access_token:'user-token'}:path.endsWith('/me/accounts')?{data:[{id:'456',name:'Shop',tasks:['MESSAGING'],access_token:'page-token',instagram_business_account:{id:'789',username:'shop'}}]}:{data:[{id:'thread',messages:{data:[msg('จองคิว 2026-12-10 13:30')]}}]};
+ return {ok:true,json:async()=>data};};
+ const inbox=makeMetaInbox({settings,fetcher,clock:()=>now,random:()=> 'secure-state'});
+ const start=inbox.start('owner-a');assert.equal(new URL(start.url).hostname,'www.facebook.com');
+ assert.equal(inbox.callback({state:'wrong',code:'x'}),false);
+ assert.equal(inbox.callback({state:'secure-state',code:'test-code'}),true);
+ assert.equal(inbox.callback({state:'secure-state',code:'replay'}),false);
+ assert.equal((await inbox.finish('owner-b')).connected,false);assert.equal(calls.length,0);
+ const connected=await inbox.finish('owner-a');assert.equal(connected.connected,true);assert.equal(connected.instagram,'shop');assert.ok(!JSON.stringify(connected).includes('page-token'));
+ const result=await inbox.candidates('owner-a');assert.equal(result.candidates.length,2);assert.ok(!JSON.stringify(result).includes('page-token'));
+ assert.equal(inbox.disconnect('owner-a').connected,false);assert.equal(inbox.status('owner-a').connected,false);
+});
+test('feature gate and missing credentials refuse provider access',()=>{
+ const missing=metaSettings({},new URL('https://example.com'));assert.equal(missing.configured,false);assert.throws(()=>makeMetaInbox({settings:missing}).start('a'));
+});
