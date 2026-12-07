@@ -25,11 +25,11 @@ function showCount(data){
  menu.setAttribute('aria-label',known?'แชตจองคิว มี '+n+' รายการรอตรวจสอบ':label.textContent);
 }
 async function updateCount(sync=false){
- if(statusBusy||document.hidden||!loginOverlay.classList.contains('hidden'))return;
+ if(statusBusy||busy||oauthChecking||document.hidden||!loginOverlay.classList.contains('hidden'))return;
  statusBusy=true;try{let data=await api('status');showCount(data);
  if(sync&&data.configured&&data.connected&&Date.now()-lastSync>=60000){lastSync=Date.now();data=await api('sync',true);showCount(data);}
- if(dialog.open&&!busy&&!review.children.length&&viewConnected!==Boolean(data.connected))await refresh();
- else if(dialog.open&&!busy&&!review.children.length&&data.connected&&(listCount!==data.count||listScan!==data.last_scan))await scan(false);
+ if(dialog.open&&!busy&&!oauthChecking&&!review.children.length&&viewConnected!==Boolean(data.connected))await refresh();
+ else if(dialog.open&&!busy&&!oauthChecking&&!review.children.length&&data.connected&&(listCount!==data.count||listScan!==data.last_scan))await scan(false);
  }catch{badge.hidden=true;}finally{statusBusy=false;}
 }
 const key=c=>({channel:c.channel,conversation_id:c.conversation_id,revision:c.revision});
