@@ -2,13 +2,13 @@
 <div id="loginOverlay" class="hidden"></div><section class="panel"><div class="calendar-shell"><div class="calendar-manage-row"><button id="manageClosedDaysBtn">วันปิดร้าน</button><button id="freeSlotsOpen">ค้นหาคิวว่าง</button></div></div></section><div id="ownerSettingsActions"></div><form id="bookingForm"><input id="name" value="Existing draft"></form>
 <pre id="result">PENDING</pre><script>
 const loginOverlay=document.getElementById('loginOverlay');const getTodayTH=()=> '2026-12-07';const showToast=()=>{};const loadBookings=async()=>{};const loadCalendar=async()=>{};const renderCalendarStats=()=>{};
-const revision='a'.repeat(64);let connected=false;let pending=[];let calls=[];
+const revision='a'.repeat(64);let configured=false;let connected=false;let pending=[];let calls=[];
 const candidate={channel:'messenger',conversation_id:'thread1',revision,display_name:'Synthetic',suggested:{name:'Test',phone:'0891234567',date:'2099-01-01',time:'13:00',stylist:'Bank',service:'ตัดผมชาย'},excerpt:[{text:'จองคิวทดสอบ'}],possible_existing:[]};
 window.confirm=()=>true;
 const ownerFetch=async(path,opts={})=>{
  calls.push({path,opts});
  const action=path.split('/').at(-1);let data;
- if(action==='status'||action==='sync')data={configured:true,connected,page:'Shop',instagram:'shop',count:connected?pending.length:null,last_scan:'test'};
+ if(action==='status'||action==='sync')data={configured,connected,page:'Shop',instagram:'shop',count:connected?pending.length:null,last_scan:'test'};
  else if(action==='candidates')data={candidates:pending,warnings:[],limit:'test',last_scan:'test'};
  else if(action==='start')data={url:'https://www.facebook.com/v27.0/dialog/oauth'};
  else if(action==='finish'){connected=true;pending=[candidate];data={connected:true};}
@@ -21,7 +21,7 @@ const ownerFetch=async(path,opts={})=>{
 (async()=>{const $=id=>document.getElementById(id),check=(v,m)=>{if(!v)throw Error(m);};const wait=ms=>new Promise(r=>setTimeout(r,ms));const clickText=(node,text)=>{const b=[...node.querySelectorAll('button')].find(b=>b.textContent===text);check(b,'missing '+text);b.click();};
 try{
  await wait(150);const menu=$('metaInboxOpen');check(menu.parentElement.classList.contains('calendar-manage-row'),'calendar placement');check(!$('ownerSettingsActions').contains(menu),'settings clutter');check(menu.textContent.includes('เชื่อม Facebook / IG'),'onboarding label');
- menu.click();await wait(150);const d=$('metaInboxDialog');clickText(d,'เชื่อมต่อ Meta');await wait(150);check(d.querySelector('a').hostname==='www.facebook.com','official login');window.dispatchEvent(new Event('focus'));await wait(300);check(menu.querySelector('.meta-inbox-badge').textContent==='1'&&!menu.querySelector('.meta-inbox-badge').hidden,'badge one');
+ menu.click();await wait(150);const d=$('metaInboxDialog');check(d.textContent.includes('ยังดึงข้อความจริงไม่ได้'),'ready mode notice');check(menu.querySelector('.meta-inbox-badge').hidden,'ready mode badge hidden');check(calls.every(c=>c.path.endsWith('/status')),'ready mode no provider or mutation calls');check(![...d.querySelectorAll('button')].some(b=>b.textContent==='เชื่อมต่อ Meta'),'ready mode no OAuth');d.close();await wait(50);configured=true;menu.click();await wait(150);clickText(d,'เชื่อมต่อ Meta');await wait(150);check(d.querySelector('a').hostname==='www.facebook.com','official login');window.dispatchEvent(new Event('focus'));await wait(300);check(menu.querySelector('.meta-inbox-badge').textContent==='1'&&!menu.querySelector('.meta-inbox-badge').hidden,'badge one');
  clickText(d,'ลบแจ้งเตือน');await wait(250);check(menu.querySelector('.meta-inbox-badge').hidden,'badge dismissed');
  pending=[candidate];clickText(d,'คัดกรองข้อความ');await wait(250);clickText(d,'ลงคิว');await wait(100);
  const form=d.querySelector('form');check(form,'review form');const selects=[...form.querySelectorAll('select')];selects[1].value='male';clickText(form,'ยืนยันลงคิว');await wait(250);
