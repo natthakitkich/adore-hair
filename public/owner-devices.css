@@ -32,3 +32,30 @@
 #ownerDevicesDialog .owner-device-row form{display:grid;gap:8px;width:100%}
 #ownerDevicesDialog .owner-device-row form label{display:grid;gap:4px}
 #ownerDevicesDialog .owner-device-row form input{width:100%;box-sizing:border-box}
+
+/* V8.1: device summary first; technical details and actions only on expansion. */
+#ownerDevicesDialog{box-sizing:border-box;width:min(94vw,460px);max-height:82dvh;padding:14px;border-radius:20px;overflow:hidden}
+#ownerDevicesDialog[open]{display:flex;flex-direction:column;gap:8px}
+#ownerDevicesDialog h2{flex:none;margin:0;font-size:1.1rem}
+#ownerDevicesDialog .owner-device-list{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#ownerDevicesDialog .owner-device-row{display:block;padding:0;margin:0;min-width:0;border-bottom:1px solid var(--sg-line,var(--stroke))}
+#ownerDevicesDialog .owner-device-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 2px;min-height:44px;box-sizing:border-box;cursor:pointer;list-style:none}
+#ownerDevicesDialog .owner-device-summary::-webkit-details-marker{display:none}
+#ownerDevicesDialog .owner-device-identity{min-width:0;flex:1}
+#ownerDevicesDialog .owner-device-name-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 7px}
+#ownerDevicesDialog .owner-device-name{font-size:.92rem;line-height:1.35;overflow-wrap:anywhere}
+#ownerDevicesDialog .owner-device-current-label{font-size:.7rem;font-weight:600;color:#148044;white-space:nowrap}
+#ownerDevicesDialog .owner-device-subtitle{color:var(--muted);font-size:.78rem;line-height:1.4;margin:2px 0 0;overflow-wrap:anywhere}
+#ownerDevicesDialog .owner-device-chevron{font-size:1.35rem;line-height:1;color:var(--muted);flex:none;padding:0 3px;transition:transform .15s}
+#ownerDevicesDialog details[open] .owner-device-chevron{transform:rotate(90deg)}
+#ownerDevicesDialog .owner-device-expanded{padding:0 2px 10px}
+#ownerDevicesDialog .owner-device-facts{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:4px 10px;font-size:.78rem;line-height:1.4;margin:4px 0 8px}
+#ownerDevicesDialog .owner-device-facts dt{color:var(--muted)}
+#ownerDevicesDialog .owner-device-facts dd{margin:0;overflow-wrap:anywhere}
+#ownerDevicesDialog .owner-device-actions,#ownerDevicesDialog .owner-device-footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#ownerDevicesDialog .owner-device-footer{flex:none;justify-content:space-between;padding-top:3px}
+#ownerDevicesDialog .owner-device-footer button,#ownerDevicesDialog .owner-device-actions button{box-sizing:border-box;width:auto;min-width:0;min-height:36px;height:auto;padding:6px 10px;margin:0;font:inherit;font-size:.8rem;line-height:1.25;border-radius:10px;white-space:normal}
+#ownerDevicesDialog .owner-device-footer button:first-child{color:var(--muted);font-weight:500}
+#ownerDevicesDialog .owner-device-edit{display:grid;gap:8px;margin-top:10px}
+#ownerDevicesDialog .owner-device-edit input{font-size:16px;min-width:0}
+@media(prefers-color-scheme:dark){#ownerDevicesDialog .owner-device-current-label{color:#72d69b}}
