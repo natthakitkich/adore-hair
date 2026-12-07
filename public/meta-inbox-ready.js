@@ -20,8 +20,8 @@
   'เมื่อยอมรับแล้ว ให้แจ้งปาล์ม (ผู้พัฒนาระบบ) ว่ายืนยันสิทธิ์เรียบร้อยแล้ว'
  ])steps.append(el('li',step));
  guide.append(steps);
- const invite=el('a','เปิดคำเชิญ Meta','meta-ready-invite');invite.href='https://developers.facebook.com/requests/';invite.target='_blank';invite.rel='noopener noreferrer';guide.append(invite);
- guide.append(el('p','หากไม่พบคำเชิญ ให้ตรวจสอบว่าล็อกอินบัญชีถูกต้อง หรือดูการแจ้งเตือน Facebook หากยังไม่พบให้แจ้งปาล์ม ไม่ต้องส่งรหัสผ่านหรือรหัสยืนยันใด ๆ','meta-ready-note'));
+ const invite=el('a','เปิดคำเชิญ Meta','meta-ready-invite');invite.href='https://developers.facebook.com/settings/developer/requests/';invite.target='_blank';invite.rel='noopener noreferrer';guide.append(invite);
+ guide.append(el('p','หากไม่พบคำเชิญ ให้ตรวจสอบว่าล็อกอินบัญชีถูกต้อง หรือเข้า developers.facebook.com แล้วตรวจคำขอและการแจ้งเตือน หากยังไม่พบให้แจ้งปาล์ม ไม่ต้องส่งรหัสผ่านหรือรหัสยืนยันใด ๆ','meta-ready-note'));
  guide.append(el('p','การตอบรับคำเชิญเป็นเพียงการเตรียมทดสอบ ยังไม่ใช่การอนุญาตให้เว็บไซต์อ่านแชต เมื่อทำเสร็จแล้วผู้พัฒนาจะตรวจสอบและตั้งค่าการเชื่อมต่ออีกครั้ง','meta-ready-note'));
  body.append(guide,button('ปิด',()=>dialog.close()));
  dialog.append(header,body);document.body.append(dialog);
