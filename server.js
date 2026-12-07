@@ -654,6 +654,11 @@ app.get(
   })
 );
 
+// Public policy documents: no owner session or customer data needed.
+for (const [url, file] of [['/privacy','privacy.html'],['/terms','terms.html'],['/data-deletion','data-deletion.html']]) {
+  app.get(url, (_req,res)=>res.sendFile(path.join(PUBLIC_DIR,file)));
+}
+
 // Retired customer booking and LINE endpoints remain explicitly unavailable.
 app.use(['/queue', '/queue.html', '/book.html', '/api/public', '/line/webhook', '/public-calendar', '/public-closed-days'], (req, res) => {
   res.status(410).send('ร้านใช้ระบบจัดการคิวภายในเท่านั้น');
