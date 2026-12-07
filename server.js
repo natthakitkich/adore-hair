@@ -306,7 +306,7 @@ function browserIdentity(req,res) {
     token=sign('adore-device-init:v8:'+req.managedSession.key);
     res.append('Set-Cookie',['adore_device='+token,'Path=/','HttpOnly','SameSite=Strict','Max-Age=31536000',APP_URL.protocol==='https:'?'Secure':''].filter(Boolean).join('; '));
   }
-  return {p_key:req.managedSession.key,p_browser:sign('adore-browser:v8:'+token),p_platform:deviceLabel(req.headers['user-agent'])};
+  return {p_key:req.managedSession.key,p_browser:sign('adore-browser:v8:'+token),p_platform:deviceLabel(req.headers['user-agent']).replace(/^iOS\/iPadOS/,/iPhone/i.test(req.headers['user-agent']||'')?'iPhone / iOS':/iPad/i.test(req.headers['user-agent']||'')?'iPad / iPadOS':'iOS/iPadOS')};
 }
 async function deviceAction(req,res,action,extra={}) {
   const result=await db(supabase.rpc('adore_device_v8',{...browserIdentity(req,res),p_action:action,...extra}));
