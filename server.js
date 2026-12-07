@@ -501,12 +501,20 @@ app.get('/owner/audit', owner, route(async (req, res) => {
   if (!result || !Array.isArray(result.events) || result.events.length > 50 ||
       (result.next_cursor !== null && (typeof result.next_cursor !== 'string' || !/^[1-9][0-9]{0,18}$/.test(result.next_cursor))))
     throw problem('ระบบประวัติคิวไม่พร้อมใช้งาน',503);
+  // Historical records without snapshots: only look up the same immutable booking ID.
+  // Current booking values are separate from the event snapshot; never reconstruct past values.
+  const legacyIds=HISTORY_V8?[...new Set(result.events.filter(e=>!e.before_data&&!e.after_data&&!e.device_id&&e.action!=='DELETE').map(e=>String(e.booking_id)).filter(id=>/^[1-9][0-9]{0,18}$/.test(id)&&BigInt(id)<=9223372036854775807n))]:[];
+  const currentBookings=new Map();
+  if(legacyIds.length){
+    const rows=await db(supabase.from('bookings').select('id,name,service').in('id',legacyIds));
+    for(const row of rows||[])currentBookings.set(String(row.id),{name:row.name,service:row.service});
+  }
   // Explicit projection: never send extra fields returned by an altered backend.
   const events = result.events.map(e => ({
     id:String(e.id),booking_id:String(e.booking_id),event_at:e.event_at,action:e.action,
     booking_date:e.booking_date,booking_time:e.booking_time,stylist:e.stylist,
     changed_fields:Array.isArray(e.changed_fields) ? e.changed_fields : [],
-    ...(HISTORY_V8?{customer_name:e.customer_name,service:e.service,device_id:e.device_id,device_name:e.device_name,owner_name:e.owner_name,model:e.model,platform:e.platform,before_data:e.before_data,after_data:e.after_data}:{})
+    ...(HISTORY_V8?{customer_name:e.customer_name,service:e.service,device_id:e.device_id,device_name:e.device_name,owner_name:e.owner_name,model:e.model,platform:e.platform,before_data:e.before_data,after_data:e.after_data,current_booking:!e.before_data&&!e.after_data&&!e.device_id&&e.action!=='DELETE'?(currentBookings.get(String(e.booking_id))||null):null}:{})
   }));
   res.json({events,next_cursor:result.next_cursor});
 }));
@@ -577,12 +585,12 @@ async function sendOwnerPage(res) {
 
   html = html.replace(
     /<\/head\s*>/i,
-    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (STAFF_OPTIONS ? '<link rel="stylesheet" href="/free-slots.css">' : '') + (DEPOSITS ? '<link rel="stylesheet" href="/sindy-deposit.css">' : '') + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '</head>'
+    '<link rel="stylesheet" href="/special-hours.css"><link rel="stylesheet" href="/booking-timeline.css">' + (STAFF_OPTIONS ? '<link rel="stylesheet" href="/free-slots.css">' : '') + (DEPOSITS ? '<link rel="stylesheet" href="/sindy-deposit.css">' : '') + (MANAGED_SESSIONS ? '<link rel="stylesheet" href="/owner-devices.css">' : '') + (BOOKING_AUDIT ? '<link rel="stylesheet" href="/owner-audit.css">' : '') + '<link rel="stylesheet" href="/owner-popup-close.css"></head>'
   );
 
   html = html.replace(
     /<\/body\s*>/i,
-    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + (STAFF_OPTIONS ? '<script src="/free-slots.js"></script>' : '') + (HISTORY_V8 ? '<script src="/customer-history-v8.js"></script>' : '') + '</body>'
+    '<script src="/online-owner.js"></script><script src="/special-hours.js"></script><script src="/booking-timeline.js"></script>' + (DEPOSITS ? '<script src="/sindy-deposit.js"></script>' : '') + (BOOKING_AUDIT ? '<script src="/owner-audit.js"></script>' : '') + (STAFF_OPTIONS ? '<script src="/free-slots.js"></script>' : '') + (HISTORY_V8 ? '<script src="/customer-history-v8.js"></script>' : '') + '<script src="/owner-popup-close.js"></script></body>'
   );
 
   res.setHeader('Cache-Control', 'no-store');
