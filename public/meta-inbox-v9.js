@@ -1,27 +1,44 @@
 (() => {
 'use strict';
 const $=id=>document.getElementById(id);
-const anchor=$('ownerSettingsActions'),settings=$('ownerSettingsDialog');
-if(!anchor||!settings||!$('bookingForm'))return;
+const anchor=document.querySelector('.calendar-manage-row');
+if(!anchor||!$('bookingForm'))return;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(text,fn,cls='ghost')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;};
-const menu=button('แชตจองคิว',()=>{settings.close();dialog.showModal();void refresh();});menu.id='metaInboxOpen';anchor.append(menu);
+const menu=button('',()=>{if(!loginOverlay.classList.contains('hidden')||dialog.open)return;dialog.showModal();void refresh();});menu.id='metaInboxOpen';menu.classList.add('calendar-manage-btn');menu.setAttribute('aria-haspopup','dialog');menu.setAttribute('aria-controls','metaInboxDialog');
+const label=el('span','แชตจองคิว'),badge=el('span','','meta-inbox-badge');badge.hidden=true;
+const inboxIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');inboxIcon.setAttribute('viewBox','0 0 24 24');inboxIcon.setAttribute('width','19');inboxIcon.setAttribute('height','19');inboxIcon.setAttribute('fill','none');inboxIcon.setAttribute('stroke','currentColor');inboxIcon.setAttribute('stroke-width','1.8');inboxIcon.setAttribute('aria-hidden','true');
+const iconPath=document.createElementNS('http://www.w3.org/2000/svg','path');iconPath.setAttribute('d','M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.8-4.2A8.5 8.5 0 1 1 21 11.5Z M8 10h8 M8 14h5');inboxIcon.append(iconPath);menu.append(inboxIcon,label,badge);anchor.append(menu);
 const dialog=el('dialog');dialog.id='metaInboxDialog';dialog.setAttribute('aria-labelledby','metaInboxTitle');
 const heading=el('h2','แชตจองคิว');heading.id='metaInboxTitle';
 const header=el('div',undefined,'meta-inbox-header'),x=button('×',()=>dialog.close());x.setAttribute('aria-label','ปิดหน้าต่าง');header.append(heading,x);
 const body=el('div',undefined,'meta-inbox-body'),status=el('p','','meta-inbox-status');status.setAttribute('role','status');
 const controls=el('div',undefined,'meta-inbox-actions'),list=el('div'),review=el('div');
 body.append(status,controls,list,review,button('ปิด',()=>dialog.close()));dialog.append(header,body);document.body.append(dialog);
-let busy=false,serial=0;
-async function api(path,post=false){const res=await ownerFetch('/owner/meta-inbox/'+path,{cache:'no-store',...(post?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{})});const data=await res.json().catch(()=>null);if(!res.ok)throw Error(data?.error||'ทำรายการไม่สำเร็จ');return data;}
+let busy=false,serial=0,statusBusy=false,lastSync=0;
+async function api(path,post=false,payload={}){const res=await ownerFetch('/owner/meta-inbox/'+path,{cache:'no-store',...(post?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{})});const data=await res.json().catch(()=>null);if(!res.ok)throw Error(data?.error||'ทำรายการไม่สำเร็จ');return data;}
 function error(e){status.textContent=e.message||'ทำรายการไม่สำเร็จ';}
+function showCount(data){
+ const n=Number(data.count);const known=data.connected&&data.count!==null&&data.count!==undefined&&Number.isFinite(n);
+ badge.hidden=!known||n<=0;badge.textContent=n>99?'99+':String(n);
+ label.textContent=data.connected?'แชตจองคิว':'เชื่อม Facebook / IG';
+ menu.setAttribute('aria-label',known?'แชตจองคิว มี '+n+' รายการรอตรวจสอบ':label.textContent);
+}
+async function updateCount(sync=false){
+ if(statusBusy||document.hidden||!loginOverlay.classList.contains('hidden'))return;
+ statusBusy=true;try{let data=await api('status');showCount(data);
+ if(sync&&data.configured&&data.connected&&Date.now()-lastSync>=60000){lastSync=Date.now();data=await api('sync',true);showCount(data);}
+ }catch{badge.hidden=true;}finally{statusBusy=false;}
+}
+const key=c=>({channel:c.channel,conversation_id:c.conversation_id,revision:c.revision});
 async function refresh(){
  const id=++serial;controls.replaceChildren();list.hidden=false;list.replaceChildren();review.replaceChildren();status.textContent='กำลังตรวจสอบการเชื่อมต่อ…';
  try{
  const data=await api('status');if(id!==serial||!dialog.open)return;
- if(!data.configured){status.textContent='ยังไม่ได้ตั้งค่าการเชื่อม Meta สำหรับร้าน';return;}
+ showCount(data);
+ if(!data.configured){status.textContent='เชื่อมต่อ Facebook และ Instagram เพื่อดูข้อความจองคิวของร้านร่วมกันทุกเครื่อง — ระบบยังรอการตั้งค่า Meta App';return;}
  if(!data.connected){
-  status.textContent='เชื่อม Facebook Page และ Instagram ที่ผูกกับเพจร้าน ผ่าน Meta โดยตรง';
+  status.textContent='เชื่อมต่อ Facebook และ Instagram เพื่อคัดกรองแชตจองคิว เจ้าของบัญชีอนุญาตเพียงครั้งเดียว แล้วทุกอุปกรณ์ที่เข้าสู่ระบบร้านจะเห็นรายการร่วมกัน';
   controls.append(button('เชื่อมต่อ Meta',async()=>{
    if(busy)return;busy=true;
    try{
@@ -36,14 +53,14 @@ async function refresh(){
   }));
  }else{
   status.textContent='เชื่อมต่อ '+[data.page,data.instagram?'Instagram @'+data.instagram:'ยังไม่พบ Instagram ที่ผูกกับเพจ'].join(' · ');
-  controls.append(button('ตรวจข้อความจอง',()=>void scan()),button('ยกเลิกการเชื่อมต่อ',async()=>{if(!confirm('ยกเลิกการเชื่อมต่อ Meta บนเซสชันนี้?'))return;try{await api('disconnect',true);await refresh();}catch(e){error(e);}}));
+  controls.append(button('คัดกรองข้อความ',()=>void scan(true)));const disconnect=el('details');disconnect.append(el('summary','จัดการการเชื่อมต่อ'));const pass=el('input');pass.type='password';pass.placeholder='รหัสผ่านเจ้าของร้าน';pass.autocomplete='off';disconnect.append(pass,button('ยกเลิกการเชื่อมต่อทุกเครื่อง',async()=>{if(!pass.value||!confirm('ยกเลิกการเชื่อมต่อ Meta และล้างแจ้งเตือนของร้านทุกเครื่อง?'))return;try{await api('disconnect',true,{owner_password:pass.value});pass.value='';await refresh();}catch(e){error(e);}}));controls.append(disconnect);void scan(false);
  }
  }catch(e){if(id===serial)error(e);}
 }
-async function scan(){
+async function scan(sync=false){
  if(busy||!dialog.open)return;busy=true;const id=++serial;list.hidden=false;list.replaceChildren();review.replaceChildren();status.textContent='กำลังค้นหาข้อความที่อาจเกี่ยวกับการจอง…';
  try{
- const data=await api('candidates');if(id!==serial||!dialog.open)return;
+ if(sync)await api('sync',true);const data=await api('candidates');if(id!==serial||!dialog.open)return;showCount({connected:true,count:data.candidates.length});
  status.textContent='พบ '+data.candidates.length+' รายการที่ควรตรวจสอบ · '+data.limit;
  if(data.warnings.length)list.append(el('p',data.warnings.join(' · '),'meta-inbox-warning'));
  list.append(el('p','รายการเหล่านี้อาจเป็นคำถาม นัดที่ลงแล้ว หรือข้อความที่ยังค้าง ต้องตรวจสอบก่อนจอง','meta-inbox-hint'));
@@ -54,7 +71,7 @@ async function scan(){
   row.append(el('p',fields.join(' · ')||'ยังระบุวันเวลาหรือบริการไม่ครบ'));
   if(c.possible_existing?.length)row.append(el('p','พบคิวที่อาจตรงกัน #'+c.possible_existing.map(b=>b.id).join(', #'),'meta-inbox-warning'));
   else row.append(el('p','ยังไม่ได้ยืนยันว่าตกค้าง','meta-inbox-hint'));
-  row.append(button('ตรวจรายละเอียด',()=>openReview(c)));list.append(row);
+  const actions=el('div',undefined,'meta-inbox-actions');actions.append(button('ลงคิว',()=>openReview(c)),button('ลบแจ้งเตือน',async()=>{if(busy||!confirm('ลบแจ้งเตือนนี้จากทุกเครื่อง? ข้อความต้นฉบับใน Meta จะไม่ถูกลบ'))return;busy=true;try{await api('dismiss',true,key(c));}catch(e){error(e);}finally{busy=false;}await scan(false);}),button('ดูข้อความ',()=>openReview(c)));row.append(actions);list.append(row);
  }
  if(!data.candidates.length)list.append(el('p','ไม่พบข้อความที่ตรงเงื่อนไขในข้อมูลที่อ่านได้'));
  }catch(e){if(id===serial)error(e);}finally{busy=false;}
@@ -73,37 +90,32 @@ function openReview(c){
  const staffLabel=el('label','ช่าง');staffLabel.append(staff);form.append(staffLabel);
  const gender=el('select');for(const [value,label] of [['','เลือกเพศตามข้อมูลจริง'],['male','ชาย'],['female','หญิง']]){const o=el('option',label);o.value=value;gender.append(o);}
  const genderLabel=el('label','เพศ');genderLabel.append(gender);form.append(genderLabel);
- form.append(el('p','ระบบจะนำข้อมูลไปยังแบบฟอร์มจองเดิมเท่านั้น ต้องตรวจเวลาว่างและกดบันทึกเอง','meta-inbox-hint'));
- const apply=button('นำไปกรอกคิว',()=>void prefill());form.append(apply,button('กลับรายการ',()=>{review.replaceChildren();list.hidden=false;}));review.append(form);
+ const deposit=el('select');for(const [v,l] of [['','เลือกสถานะมัดจำ'],['none','ไม่เก็บมัดจำ'],['pending','รอมัดจำ'],['paid','มัดจำแล้ว']]){const o=el('option',l);o.value=v;deposit.append(o);}const depositLabel=el('label','มัดจำ (Sindy)');depositLabel.append(deposit);const amount=el('input');amount.type='number';amount.min='0.01';amount.step='0.01';const amountLabel=el('label','ยอดมัดจำ (บาท)');amountLabel.append(amount);form.append(depositLabel,amountLabel);const renderDeposit=()=>{depositLabel.hidden=staff.value!=='Sindy';amountLabel.hidden=staff.value!=='Sindy'||!['pending','paid'].includes(deposit.value);};staff.addEventListener('change',renderDeposit);deposit.addEventListener('change',renderDeposit);renderDeposit();
+ form.append(el('p','ตรวจข้อมูลก่อนบันทึก ระบบใช้กฎตรวจสอบคิวเดิมและล้างแจ้งเตือนทุกเครื่องเมื่อบันทึกสำเร็จ','meta-inbox-hint'));
+ const apply=button('ยืนยันลงคิว',()=>void prefill(),'primary');form.append(apply,button('กลับรายการ',()=>{review.replaceChildren();list.hidden=false;}));review.append(form);
  async function prefill(){
   if(busy)return;const draft=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));
   if(!draft.name||!staff.value||!gender.value||!draft.date||!draft.time||!draft.service){error(Error('กรุณาระบุข้อมูลลูกค้า ช่าง เพศ วัน เวลา และบริการให้ครบ'));return;}
   if(draft.date<getTodayTH()){error(Error('ไม่สามารถนำคิวในอดีตไปจองใหม่'));return;}
   if(staff.value==='Bank'&&draft.service!==(gender.value==='male'?'ตัดผมชาย':'ตัดผมหญิง')){error(Error('บริการของ Bank ต้องตรงกับเพศลูกค้า'));return;}
-  const tab=document.querySelector('.tab[data-tab="'+staff.value+'"]');if(!tab||tab.hidden){error(Error('ไม่พบช่างที่เลือก'));return;}
-  if(['name','phone','note','depositAmount'].some(id=>$(id)?.value?.trim())||($('serviceChoice')&&!$('serviceChoice').hidden&&$('serviceChoice').value)||$('depositStatus')?.value==='paid'||$('depositSlip')?.files?.length){error(Error('มีคิวที่กำลังกรอกอยู่ กรุณาบันทึกหรือยกเลิกร่างเดิมก่อนนำเข้าข้อมูล'));return;}
-  if(c.possible_existing?.length&&!confirm('พบคิวที่อาจซ้ำ กรุณายืนยันว่าได้ตรวจสอบแล้วก่อนนำไปกรอก'))return;
-  busy=true;apply.disabled=true;const token=++serial;
+  const booking={...draft,stylist:staff.value,gender:gender.value,duration_minutes:60};
+  if(staff.value==='Sindy'){if(!deposit.value){error(Error('กรุณาเลือกสถานะมัดจำ'));return;}const value=deposit.value==='none'?0:Math.round(Number(amount.value)*100);if(deposit.value!=='none'&&(!Number.isSafeInteger(value)||value<=0)){error(Error('กรุณาระบุยอดมัดจำ'));return;}booking.deposit={status:deposit.value,amount_satang:value};}
+  if(c.possible_existing?.length){error(Error('พบคิวที่อาจซ้ำ กรุณาตรวจคิวเดิมก่อน หรือเลือกลบแจ้งเตือนหากลงแล้ว'));return;}
+  busy=true;apply.disabled=true;x.disabled=true;
   try{
-   await loadClosedDays();if(token!==serial||!dialog.open)return;
-   if(closedDays.has(draft.date))throw Error('ร้านปิดในวันที่เลือก');
-   selectedDate=draft.date;const [y,m]=draft.date.split('-').map(Number);viewYear=y;viewMonth=m-1;
-   renderCalendar();renderCalendarStats();tab.click();
-   const radio=document.querySelector('[name=gender][value="'+gender.value+'"]');if(!radio)throw Error('ไม่พบช่องเลือกเพศ');
-   radio.checked=true;radio.dispatchEvent(new Event('change',{bubbles:true}));
-   $('name').value=draft.name;$('phone').value=draft.phone;$('note').value='';
-   if(staff.value!=='Bank'){
-    const choice=$('serviceChoice');if(!choice)throw Error('ไม่พบช่องบริการ');
-    choice.value=[...choice.options].some(o=>o.value===draft.service)?draft.service:'other';choice.dispatchEvent(new Event('change',{bubbles:true}));
-    if(choice.value==='other'){$('service').value=draft.service;$('service').dispatchEvent(new Event('input',{bubbles:true}));}
-   }
-   await loadBookings();if(token!==serial||!dialog.open)return;
-   const option=[...$('time').options].find(o=>o.value.slice(0,5)===draft.time&&!o.disabled);
-   $('time').value=option&&!$('time').disabled?option.value:'';$('time').dispatchEvent(new Event('change',{bubbles:true}));
-   dialog.close();$('bookingForm').scrollIntoView({block:'start'});showToast(option?'นำข้อมูลมาแล้ว กรุณาตรวจสอบก่อนกดจอง':'นำข้อมูลมาแล้ว เวลานี้ยังไม่พร้อมจอง กรุณาเลือกเวลาเอง');
-  }catch(e){error(e);}finally{busy=false;apply.disabled=false;}
+   const result=await api('import',true,{...key(c),booking});
+   if(!result.booking_id)throw Error('ไม่สามารถยืนยันการบันทึกคิว');
+   showToast('ลงคิว #'+result.booking_id+' สำเร็จ');await loadBookings();await loadCalendar();renderCalendarStats();
+  }catch(e){error(e);return;}finally{busy=false;apply.disabled=false;x.disabled=false;}
+  await scan(false);void updateCount();
+
  }
 }
+dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
 dialog.addEventListener('close',()=>{serial++;list.hidden=false;list.replaceChildren();review.replaceChildren();controls.replaceChildren();});
-document.addEventListener('adore:login-required',()=>{if(dialog.open)dialog.close();});
+document.addEventListener('adore:login-required',()=>{badge.hidden=true;if(dialog.open)dialog.close();});
+setInterval(()=>void updateCount(true),15000);
+window.addEventListener('focus',()=>void updateCount(true));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void updateCount(true);});
+window.addEventListener('pageshow',()=>void updateCount(true));
 })();
