@@ -475,7 +475,6 @@ app.post(
 );
 
 app.get('/owner/session', owner, route(async (req,res)=>{
-  if(HISTORY_V8) await deviceAction(req,res,'bind');
   res.json({success:true,line_ready:false});
 }));
 
@@ -518,11 +517,26 @@ app.get('/owner/devices', owner, route(async (req, res) => {
   res.json(await managed.list(req.managedSession.key));
 }));
 
+// Registration is independent of authentication; existing valid sessions remain valid.
+app.get('/owner/device-registration',owner,route(async(req,res)=>{
+  if(!HISTORY_V8)throw problem('ยังไม่รองรับการลงทะเบียนอุปกรณ์',404);
+  const result=await deviceAction(req,res,'bind');
+  const {device_id,device_name,owner_name,model,platform,registration_required}=result;
+  res.json({device_id,device_name,owner_name,model,platform,registration_required});
+}));
+app.post('/owner/device-registration',owner,route(async(req,res)=>{
+  if(!HISTORY_V8)throw problem('ยังไม่รองรับการลงทะเบียนอุปกรณ์',404);
+  const {device_name,owner_name='',model=''}=req.body||{};
+  if([device_name,owner_name,model].some(v=>typeof v!=='string'||v.length>100)||!device_name.trim())throw problem('กรุณาระบุชื่ออุปกรณ์ (ไม่เกิน 100 ตัวอักษร)');
+  const result=await deviceAction(req,res,'register',{p_name:device_name.trim(),p_owner:owner_name.trim(),p_model:model.trim()});
+  if(result.registration_required!==false||!result.device_name)throw problem('ยังไม่สามารถยืนยันการบันทึกชื่ออุปกรณ์ได้',503);
+  res.json({success:true,device_name:result.device_name,registration_required:false});
+}));
 app.post('/owner/devices/rename',owner,route(async(req,res)=>{
   if(!HISTORY_V8)throw problem('ยังไม่รองรับการตั้งชื่ออุปกรณ์',404);
   const {id,device_name,owner_name,model}=req.body||{};
   if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw problem('อุปกรณ์ไม่ถูกต้อง');
-  if([device_name,owner_name,model].some(v=>typeof v!=='string'||v.length>100))throw problem('ชื่อหรือรุ่นอุปกรณ์ไม่ถูกต้อง');
+  if([device_name,owner_name,model].some(v=>typeof v!=='string'||v.length>100)||!device_name.trim())throw problem('ชื่อหรือรุ่นอุปกรณ์ไม่ถูกต้อง');
   await deviceAction(req,res,'rename',{p_id:id,p_name:device_name.trim(),p_owner:owner_name.trim(),p_model:model.trim()});
   res.json({success:true});
 }));
