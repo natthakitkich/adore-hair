@@ -807,21 +807,27 @@
   timeSelect.setAttribute('aria-describedby',timeHint.id);
   timeSelect.after(timeHint);
   // Visible before opening the time picker, without replacing its real time value.
-  const capacity=document.createElement('div');
+  const capacity=document.createElement('span');
   capacity.id='bankCapacity';capacity.className='bank-capacity';capacity.hidden=true;
   capacity.setAttribute('role','status');capacity.setAttribute('aria-live','polite');capacity.setAttribute('aria-atomic','true');
   const capacityRows=['male','female'].map(gender=>{
     const row=document.createElement('span');row.className='bank-capacity-row';row.dataset.gender=gender;
-    const name=document.createElement('span');name.className='bank-capacity-name';name.textContent=gender==='male'?'👨 ตัดผมชาย':'👩 ตัดผมหญิง';
-    const value=document.createElement('strong');value.className='bank-capacity-value';
+    const name=document.createElement('span');name.className='bank-capacity-name';name.textContent=gender==='male'?'👨':'👩';name.setAttribute('aria-hidden','true');
+    const value=document.createElement('strong');value.className='bank-capacity-value';value.setAttribute('aria-hidden','true');
     row.append(name,value);capacity.append(row);return {gender,row,value};
   });
-  const capacityNote=document.createElement('small');capacityNote.className='bank-capacity-note';capacityNote.textContent='นับแยกตามบริการ ไม่รวมกัน';capacity.append(capacityNote);
-  timeSelect.before(capacity);timeSelect.setAttribute('aria-describedby',timeHint.id+' '+capacity.id);
+  const capacityNote=document.createElement('span');capacityNote.className='bank-capacity-note';capacity.append(capacityNote);
+  const timeLabel=timeSelect.parentElement.querySelector('label.field-label');
+  if(timeLabel){
+    const heading=document.createElement('div');heading.className='bank-time-heading';
+    timeLabel.before(heading);heading.append(timeLabel,capacity);timeLabel.htmlFor=timeSelect.id;
+  }else{timeSelect.before(capacity);}
+  timeSelect.setAttribute('aria-describedby',timeHint.id+' '+capacity.id);
   function renderBankCapacity(slots,ready){
     if(!staffPolicy||selectedStylist!=='Bank'||!ready||!slots.length||slots.some(o=>o.dataset.maleFree===undefined||o.dataset.femaleFree===undefined)){
       capacity.hidden=true;return;
     }
+    const descriptions=[];
     for(const {gender,row,value} of capacityRows){
       const duration=dur('Bank',gender);
       // All candidate services in this pass have equal length. Taking the
@@ -831,8 +837,14 @@
       for(const start of starts){if(start>=end){count++;end=start+duration;}}
       const label=count===0?'เต็มแล้ว':count===1?'คิวสุดท้าย':'เหลือ '+count+' คิว';
       row.dataset.count=String(count);row.dataset.capacityState=count===0?'full':count===1?'last':'available';
-      if(value.textContent!==label)value.textContent=label;
+      const description=(gender==='male'?'ตัดผมชาย':'ตัดผมหญิง')+' '+label;
+      const compact=count===0?'เต็ม':String(count);
+      if(value.textContent!==compact)value.textContent=compact;
+      row.title=description;descriptions.push(description);
     }
+    const description=descriptions.join(' · ')+' (จำนวนคิวแยกตามบริการ ไม่รวมกัน)';
+    if(capacityNote.textContent!==description)capacityNote.textContent=description;
+    capacity.title=description;
     capacity.hidden=false;
   }
   function startClosed(data,stylist,time,duration=60) {
