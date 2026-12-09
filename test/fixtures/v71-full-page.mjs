@@ -41,6 +41,22 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
  try{
   await wait(200);
   check(!window.__v71Errors.length,'script errors: '+window.__v71Errors.join('; '));
+  const layout=document.querySelector('.queue-layout'),sidebar=document.querySelector('.queue-sidebar'),workspace=document.querySelector('.queue-workspace');
+  check(layout&&sidebar&&workspace,'responsive layout groups');
+  const wide=innerWidth>=1000;
+  check(getComputedStyle(layout).display===(wide?'grid':'flex'),'responsive layout breakpoint');
+  const left=sidebar.getBoundingClientRect(),right=workspace.getBoundingClientRect();
+  check(wide?(right.left>=left.right-1&&Math.abs(right.top-left.top)<2):right.top>=left.bottom-1,'desktop columns or mobile stack');
+  check(document.documentElement.scrollWidth<=innerWidth+1,'no horizontal page overflow');
+  check(getComputedStyle(document.body).fontFamily.startsWith('Inter')||getComputedStyle(document.body).fontFamily.startsWith('"Inter"'),'original font stack');
+  check($('g-male').nextElementSibling.textContent.includes('👨')&&$('g-female').nextElementSibling.textContent.includes('👩'),'gender emoji preserved');
+  check($('ownerSettingsBtn').querySelector('svg')&&$('logoutBtn').querySelector('svg')&&$('logoutBtn').getAttribute('aria-label')==='ออกจากระบบ','header icon controls');
+  check($('ownerSettingsBtn').getBoundingClientRect().width>=44&&$('logoutBtn').getBoundingClientRect().height>=44,'touch sized header');
+  check($('queuePageDate').textContent.trim().length>0,'real selected date heading');
+  check(getComputedStyle(document.querySelector('.queue-calendar-panel')).boxShadow==='none','flat calendar');
+  check($('countAssist').closest('.box').hidden&&getComputedStyle($('countAssist').closest('.box')).display==='none','Assist remains disabled');
+  const colorScheme=getComputedStyle(document.body).backgroundImage;
+  check(colorScheme.includes(dark?'rgb(32, 58, 85)':'rgb(216, 233, 253)'),'reference palette');
   const main=$('depositStatus').closest('fieldset'),edit=$('editDepositStatus').closest('fieldset'),special=$('specialDepositStatus').closest('fieldset');
   check(main.hidden&&getComputedStyle(main).display==='none','Bank invisible');
   check(!document.querySelector('input[name=ownerDeposit],input[name=ownerEditDeposit],input[name=ownerSpecialDeposit]'),'legacy duplicate');
@@ -119,6 +135,10 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   window.__hoursDelay=100;
   const loading=loadBookings();await wait(30);checkCards();await loading;checkCards();
   const row=card(101),quick=row.querySelector('.phone-quick'),toggle=row.querySelector('.toggle-detail');
+  check(row.querySelector('.card-gender').textContent.includes('👩'),'card gender emoji retained');
+  check($('queueListTitle').textContent.endsWith(' · 5'),'actual list count');
+  const listColumns=getComputedStyle($('list')).gridTemplateColumns.split(' ').length;
+  check(listColumns===(innerWidth>=1200?2:1),'responsive queue list columns');
   check(row.querySelector('.card-name').textContent==='Fixture 101'&&row.querySelector('.card-main-info .card-sub').textContent==='Test','name and service separated');
   check(quick?.getAttribute('href')==='tel:0891234567'&&quick.getBoundingClientRect().width>=44,'direct phone action');
   check(!card(105).querySelector('.phone-quick'),'no invalid phone shortcut');
