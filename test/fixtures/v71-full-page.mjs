@@ -17,6 +17,7 @@ window.fetch=async(input,options={})=>{
   const range=Array.from({length:days},(_,i)=>{const date=new Date(start+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+i);return {date:date.toISOString().slice(0,10),times:['14:00:00','16:00:00']};});
   data={staff,gender,start,end:range.at(-1).date,duration:staff==='Bank'&&gender==='female'?120:60,days:window.__v73Mode==='empty'?[]:range};
  }
+ else if(u.pathname==='/owner/customer-history')data={count:1,services:[],bookings:[{date:'2026-12-01',time:'13:00',stylist:'Bank',name:'History Fixture',service:'ตัดผมชาย'}]};
  else if(u.pathname==='/owner/availability'){if(window.__availabilityDelay)await new Promise(r=>setTimeout(r,window.__availabilityDelay));if(window.__availabilityError)return new Response('{}',{status:503});data={bookings:window.__depositRows.filter(b=>b.date===u.searchParams.get('date')),pending:[],staff_settings:{assist_active:false}};}
  else if(u.pathname==='/owner/special-hours'){if(window.__hoursDelay)await new Promise(resolve=>setTimeout(resolve,window.__hoursDelay));if(window.__rulesError)return new Response('{}',{status:503});data={shop_closed:window.__shopClosed,rules:window.__rules};}
  else if(u.pathname==='/closed-days'||u.pathname==='/owner/requests'||u.pathname==='/owner/special-hours')data=[];
@@ -58,8 +59,16 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   check($('countAssist').closest('.box').hidden&&getComputedStyle($('countAssist').closest('.box')).display==='none','Assist remains disabled');
   const colorScheme=getComputedStyle(document.body).backgroundImage;
   check(colorScheme.includes(dark?'rgb(32, 58, 85)':'rgb(216, 233, 253)'),'reference palette');
-  const checkFieldOrder=()=>{const fields=[...$('bookingForm').children];const keys=['time','g-male','phone','name'];const order=keys.map(id=>fields.findIndex(el=>el.contains($(id))));check(order.every((n,i)=>n===i),'shared booking field order: '+order.join(','));};
+  const checkFieldOrder=()=>{const fields=[...$('bookingForm').children];const keys=['time','g-male','name','phone'];const order=keys.map(id=>fields.findIndex(el=>el.contains($(id))));check(order.every((n,i)=>n===i),'shared booking field order: '+order.join(','));};
   checkFieldOrder();
+  const historyButton=$('phone').nextElementSibling,historyPanel=historyButton.nextElementSibling;
+  check(historyButton.textContent==='ค้นหาประวัติ'&&historyButton.type==='button','history control remains under phone');
+  const phoneRect=$('phone').getBoundingClientRect(),buttonRect=historyButton.getBoundingClientRect();
+  check(buttonRect.top-phoneRect.bottom>=7.5&&buttonRect.height<phoneRect.height&&buttonRect.width<=phoneRect.width,'compact spaced history button');
+  check(historyPanel.hidden,'history initially hidden');
+  $('phone').value='0891234567';historyButton.click();await wait(80);
+  check(!historyPanel.hidden&&historyPanel.textContent.includes('History Fixture')&&window.__v71Requests.some(r=>r.path==='/owner/customer-history'&&r.body.phone==='0891234567'),'history still searches');
+  $('phone').value='';$('phone').dispatchEvent(new Event('input',{bubbles:true}));check(historyPanel.hidden,'history clears');
   const main=$('depositStatus').closest('fieldset'),edit=$('editDepositStatus').closest('fieldset'),special=$('specialDepositStatus').closest('fieldset');
   check(main.hidden&&getComputedStyle(main).display==='none','Bank invisible');
   check(!document.querySelector('input[name=ownerDeposit],input[name=ownerEditDeposit],input[name=ownerSpecialDeposit]'),'legacy duplicate');
@@ -198,5 +207,5 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
  }catch(e){$('v71-result').textContent='V71_FULL_PAGE_FAIL: '+e.message;}
 })();
 </script>`;
-const output=html.replace('<html lang="th">','<html lang="th" data-login-mode="pin" data-owner-schema-v3="true" data-staff-policy="true" data-staff-options="true" data-sindy-deposits="true">').replace('</head>','<link rel="stylesheet" href="special-hours.css"><link rel="stylesheet" href="booking-timeline.css"><link rel="stylesheet" href="sindy-deposit.css"><link rel="stylesheet" href="free-slots.css"></head>').replace('<script src="app.js"></script>',boot+'<script src="app.js"></script>').replace('</body>','<script src="online-owner.js"></script><script src="special-hours.js"></script><script src="booking-timeline.js"></script><script src="sindy-deposit.js"></script><script src="free-slots.js"></script>'+checks+'</body>');
+const output=html.replace('<html lang="th">','<html lang="th" data-login-mode="pin" data-owner-schema-v3="true" data-staff-policy="true" data-staff-options="true" data-sindy-deposits="true">').replace('</head>','<link rel="stylesheet" href="special-hours.css"><link rel="stylesheet" href="booking-timeline.css"><link rel="stylesheet" href="sindy-deposit.css"><link rel="stylesheet" href="free-slots.css"></head>').replace('<script src="app.js"></script>',boot+'<script src="app.js"></script>').replace('</body>','<script src="online-owner.js"></script><script src="special-hours.js"></script><script src="booking-timeline.js"></script><script src="sindy-deposit.js"></script><script src="free-slots.js"></script><script>document.documentElement.dataset.deviceHistoryV8="true";</script><script src="customer-history-v8.js"></script><script>delete document.documentElement.dataset.deviceHistoryV8;</script>'+checks+'</body>');
 writeFileSync('public/.v71-full-page-test.html',output);

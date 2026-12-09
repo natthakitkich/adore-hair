@@ -788,6 +788,22 @@ body:has(#bookingForm) .bank-capacity-value {font-weight:600;color:var(--sg-low-
 body:has(#bookingForm) .bank-capacity-row[data-capacity-state="last"] .bank-capacity-value {color:var(--sg-mid-text);}
 body:has(#bookingForm) .bank-capacity-row[data-capacity-state="full"] .bank-capacity-value {color:var(--sg-high-text);}
 body:has(#bookingForm) .bank-capacity-note {font-size:11px;color:var(--sg-muted);line-height:1.4;}
+/* Compact history lookup: only the button directly below the main phone field. */
+body:has(#bookingForm) #bookingForm #phone + button.ghost {
+  display:block;
+  width:fit-content;
+  max-width:100%;
+  min-height:32px;
+  margin:8px 0 0;
+  padding:6px 12px;
+  font-size:12px;
+  line-height:1.5;
+  border-radius:999px;
+  box-shadow:none;
+}
+body:has(#bookingForm) #bookingForm #phone + button.ghost + .customer-history-v8:not([hidden]) {
+  margin-top:8px;
+}
 /* ---------- Accessibility fallbacks (must stay last) ---------- */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   body:has(#bookingForm) :is(.topbar, .panel, .overlay .modal) {
