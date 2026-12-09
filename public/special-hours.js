@@ -806,6 +806,35 @@
   timeHint.className='muted sh-time-hint';timeHint.id='bookingTimeHint';timeHint.setAttribute('role','status');
   timeSelect.setAttribute('aria-describedby',timeHint.id);
   timeSelect.after(timeHint);
+  // Visible before opening the time picker, without replacing its real time value.
+  const capacity=document.createElement('div');
+  capacity.id='bankCapacity';capacity.className='bank-capacity';capacity.hidden=true;
+  capacity.setAttribute('role','status');capacity.setAttribute('aria-live','polite');capacity.setAttribute('aria-atomic','true');
+  const capacityRows=['male','female'].map(gender=>{
+    const row=document.createElement('span');row.className='bank-capacity-row';row.dataset.gender=gender;
+    const name=document.createElement('span');name.className='bank-capacity-name';name.textContent=gender==='male'?'👨 ตัดผมชาย':'👩 ตัดผมหญิง';
+    const value=document.createElement('strong');value.className='bank-capacity-value';
+    row.append(name,value);capacity.append(row);return {gender,row,value};
+  });
+  const capacityNote=document.createElement('small');capacityNote.className='bank-capacity-note';capacityNote.textContent='นับแยกตามบริการ ไม่รวมกัน';capacity.append(capacityNote);
+  timeSelect.before(capacity);timeSelect.setAttribute('aria-describedby',timeHint.id+' '+capacity.id);
+  function renderBankCapacity(slots,ready){
+    if(!staffPolicy||selectedStylist!=='Bank'||!ready||!slots.length||slots.some(o=>o.dataset.maleFree===undefined||o.dataset.femaleFree===undefined)){
+      capacity.hidden=true;return;
+    }
+    for(const {gender,row,value} of capacityRows){
+      const duration=dur('Bank',gender);
+      // All candidate services in this pass have equal length. Taking the
+      // earliest feasible start greedily gives the maximum non-overlapping count.
+      const starts=slots.filter(o=>o.dataset[gender+'Free']==='true'&&!startClosed(state,'Bank',o.value,duration)).map(o=>toMinute(o.value)).sort((a,b)=>a-b);
+      let count=0,end=-Infinity;
+      for(const start of starts){if(start>=end){count++;end=start+duration;}}
+      const label=count===0?'เต็มแล้ว':count===1?'คิวสุดท้าย':'เหลือ '+count+' คิว';
+      row.dataset.count=String(count);row.dataset.capacityState=count===0?'full':count===1?'last':'available';
+      if(value.textContent!==label)value.textContent=label;
+    }
+    capacity.hidden=false;
+  }
   function startClosed(data,stylist,time,duration=60) {
     const m=toMinute(time);
     return data.shop_closed || data.rules.some(r=>r.kind==='closed' && r.stylist===stylist && (staffPolicy ? m<Number(r.end_min)&&m+duration>Number(r.start_min) : m>=Number(r.start_min)&&m<Number(r.end_min)));
@@ -832,6 +861,7 @@
       }
     }
     timeSelect.dataset.slotState=status;timeHint.dataset.slotState=status;timeHint.textContent=hint;
+    renderBankCapacity(slots,!shopClosed&&current&&loadState==='ready'&&state.date===selectedDate&&rulesErrorDate!==selectedDate);
     if(status!=='available'){
       const existing=timeSelect.querySelector('option[data-slot-placeholder]');
       const placeholder=existing||new Option(label,'',true,true);
