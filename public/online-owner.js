@@ -619,6 +619,13 @@
       const conflict=blocked(rows,selectedDate,time,bookingDuration(selectedStylist,selectedGender()),selectedStylist);
       option.disabled=conflict;
       if(conflict){option.dataset.conflict='true';option.textContent=time.slice(0,5)+' · ไม่ว่าง';}
+      // The two service capacities use the exact same booking conflict predicate
+      // as the existing selector, independently of the currently selected gender.
+      if(staffPolicy&&selectedStylist==='Bank'){
+        for(const gender of ['male','female']){
+          option.dataset[gender+'Free']=String(!blocked(rows,selectedDate,time,bookingDuration('Bank',gender),'Bank'));
+        }
+      }
 
       timeSelect.appendChild(option);
     }
