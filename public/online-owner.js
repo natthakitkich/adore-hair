@@ -698,21 +698,19 @@
           <div class="time-pill">
             ${escapeHTML(booking.time.slice(0, 5))}
           </div>
-          <div class="card-main-info">
-            <div class="card-identity">
+          <button class="card-main-info toggle-detail" type="button" aria-expanded="${card.classList.contains('expanded')}" title="ดูหรือย่อรายละเอียดคิว">
+            <span class="card-identity">
               <span class="badge ${escapeHTML(booking.stylist)}">
                 ${escapeHTML(booking.stylist)}
               </span>
               <span class="card-name">${escapeHTML(booking.name)}</span>
               <span class="card-gender" aria-label="${booking.gender === 'male' ? 'ชาย' : 'หญิง'}">${booking.gender === 'male' ? '👨' : '👩'}</span>
-            </div>
-            <div class="card-sub">${escapeHTML(booking.service || '')}</div>
-          </div>
+              <span class="card-detail-chevron" aria-hidden="true"></span>
+            </span>
+            <span class="card-sub">${escapeHTML(booking.service || '')}</span>
+          </button>
           <div class="card-quick-actions">
             ${cleanPhone ? `<a class="phone-quick" href="tel:${cleanPhone}" aria-label="โทรหาลูกค้า"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.8 12.8 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.8 12.8 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></a>` : ''}
-            <button class="ghost toggle-detail" type="button" aria-expanded="${card.classList.contains('expanded')}" aria-label="${card.classList.contains('expanded') ? 'ย่อรายละเอียด' : 'ดูรายละเอียด'}">
-              ${card.classList.contains('expanded') ? 'ย่อ' : 'ดู'}
-            </button>
           </div>
         </div>
         <div class="card-detail">
@@ -742,7 +740,7 @@
       // Render the deposit label with every card, including special-hours re-renders.
       const depositLabel = window.adoreDepositLabel?.(booking);
       if (depositLabel) {
-        const tag = document.createElement('div');
+        const tag = document.createElement('span');
         tag.className = 'deposit-tag';
         tag.dataset.status = booking.deposit?.status || 'unknown';
         tag.textContent = depositLabel;
@@ -754,9 +752,7 @@
         card.classList.toggle('expanded');
 
         const expanded = card.classList.contains('expanded');
-        event.currentTarget.textContent = expanded ? 'ย่อ' : 'ดู';
         event.currentTarget.setAttribute('aria-expanded', String(expanded));
-        event.currentTarget.setAttribute('aria-label', expanded ? 'ย่อรายละเอียด' : 'ดูรายละเอียด');
       };
 
       card.querySelector('.manage-btn').onclick = () => {
