@@ -436,16 +436,34 @@ body:has(#bookingForm) .booking-card .phone-quick {
   background: var(--sg-field);
   text-decoration: none;
 }
-body:has(#bookingForm) .booking-card .toggle-detail {
-  min-width: 44px;
+body:has(#bookingForm) .booking-card .card-main-info.toggle-detail {
+  min-width: 0;
   min-height: 44px;
-  padding: 0 6px;
+  width: 100%;
+  padding: 0;
   border: 0;
+  border-radius: 9px;
   box-shadow: none;
   background: transparent;
-  color: var(--sg-link);
-  font-size: 12px;
+  color: var(--sg-text);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
+body:has(#bookingForm) .booking-card .card-detail-chevron {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  align-self: center;
+  border-right: 1.5px solid var(--sg-muted);
+  border-bottom: 1.5px solid var(--sg-muted);
+  transform: rotate(45deg);
+  margin-inline: 2px;
+}
+body:has(#bookingForm) .booking-card.expanded .card-detail-chevron {
+  transform: rotate(225deg);
+}
+body:has(#bookingForm) .booking-card .card-quick-actions:empty { display: none; }
 body:has(#bookingForm) .booking-card:not(.expanded) .card-detail {
   display: none;
 }
