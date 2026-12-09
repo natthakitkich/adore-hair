@@ -499,6 +499,252 @@ body:has(#bookingForm) .booking-card.expanded .card-detail {
   }
 }
 
+
+/* ---------- Reference-inspired responsive glass dashboard ---------- */
+/* The original font-family and all existing booking controls remain intact. */
+body:has(#bookingForm) {
+  --queue-gutter: clamp(16px, 3.1vw, 40px);
+  --queue-gap: 14px;
+  --queue-surface: linear-gradient(145deg, rgba(255,255,255,.60), rgba(255,255,255,.35));
+  --queue-edge: rgba(255,255,255,.65);
+  --queue-tile: rgba(255,255,255,.47);
+  --queue-card: rgba(255,255,255,.50);
+  --queue-action: rgba(255,255,255,.58);
+  --queue-blue: linear-gradient(180deg,#2789f7,#0862df);
+  background:
+    radial-gradient(ellipse 85% 50% at 0% 0%, #d8e9fd, transparent 75%),
+    radial-gradient(ellipse 85% 50% at 100% 14%, #e4dbfe, transparent 75%),
+    radial-gradient(ellipse 85% 50% at 0% 74%, #c5eee2, transparent 75%),
+    radial-gradient(ellipse 80% 55% at 100% 100%, #fcdce8, transparent 75%),
+    #eaf1f8;
+  background-attachment: scroll;
+  min-height: 100vh;
+}
+@media (prefers-color-scheme: dark) {
+  body:has(#bookingForm) {
+    --queue-surface: linear-gradient(145deg,rgba(91,123,151,.25),rgba(71,76,112,.17));
+    --queue-edge: rgba(210,230,250,.18);
+    --queue-tile: rgba(107,138,169,.17);
+    --queue-card: rgba(132,154,184,.14);
+    --queue-action: rgba(177,200,227,.15);
+    --queue-blue: linear-gradient(180deg,#3b94f7,#1266d5);
+    --sg-low-bg: rgba(48,209,88,.20);
+    --sg-mid-bg: rgba(255,159,10,.23);
+    --sg-high-bg: rgba(255,55,95,.22);
+    --sg-closed-bg: rgba(190,80,120,.25);
+    --sg-low-text: #8af0a7;
+    --sg-mid-text: #ffd174;
+    --sg-high-text: #ff9fb4;
+    --sg-closed-text: #ffc6d7;
+    --sg-time-bg: rgba(94,172,242,.23);
+    --sg-track: rgba(4,15,27,.32);
+    --sg-active: rgba(155,186,213,.25);
+    --sg-field: rgba(155,186,213,.13);
+    --low:#30d158;
+    --mid:#ff9f0a;
+    --high:#ff375f;
+    background:
+      radial-gradient(ellipse 85% 50% at 0% 0%, #203a55, transparent 75%),
+      radial-gradient(ellipse 85% 50% at 100% 14%, #282a51, transparent 75%),
+      radial-gradient(ellipse 85% 50% at 0% 74%, #14343b, transparent 75%),
+      radial-gradient(ellipse 80% 55% at 100% 100%, #312339, transparent 75%),
+      #101d2a;
+    background-attachment: scroll;
+  }
+}
+body:has(#bookingForm) .topbar {
+  margin: 12px var(--queue-gutter) 0;
+  padding: 7px 8px;
+  border: 1px solid var(--queue-edge);
+  background: var(--queue-surface);
+  box-shadow: none;
+  border-radius: 999px;
+  gap: 8px;
+}
+body:has(#bookingForm) .topbar .brand { gap: 10px; flex: 1 1 auto; }
+body:has(#bookingForm) .topbar .avatar { width: 40px; }
+body:has(#bookingForm) .topbar .title { font-size: 16px; font-weight: 700; }
+body:has(#bookingForm) .topbar .subtitle { font-size: 12px; margin: 0; }
+body:has(#bookingForm) .owner-header-actions { display:flex; flex-shrink:0; gap:6px; align-items:center; }
+body:has(#bookingForm) .topbar :is(#ownerSettingsBtn,#logoutBtn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--queue-edge);
+  background: var(--queue-action);
+  color: var(--sg-link);
+  box-shadow: none;
+  font-size: 13px;
+  border-radius: 999px;
+}
+body:has(#bookingForm) .topbar #ownerSettingsBtn { width:44px; padding:0; }
+body:has(#bookingForm) .topbar #ownerSettingsBtn span { display:none; }
+body:has(#bookingForm) .topbar #logoutBtn svg { flex-shrink:0; }
+body:has(#bookingForm) .wrap {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 20px var(--queue-gutter) 36px;
+}
+body:has(#bookingForm) .queue-page-heading { margin:0 0 14px; }
+body:has(#bookingForm) .queue-page-heading h1 {
+  margin:0;
+  font-size:clamp(26px,3vw,34px);
+  font-weight:700;
+  line-height:1.3;
+  letter-spacing:-.025em;
+}
+body:has(#bookingForm) .queue-page-heading p { margin:3px 0 0; font-size:14px; line-height:1.5; }
+body:has(#bookingForm) .queue-layout,
+body:has(#bookingForm) :is(.queue-sidebar,.queue-workspace) {
+  display:flex;
+  flex-direction:column;
+  gap:var(--queue-gap);
+  min-width:0;
+}
+body:has(#bookingForm) .queue-layout .panel {
+  min-width:0;
+  margin:0;
+  padding:18px;
+  background:var(--queue-surface);
+  border:1px solid var(--queue-edge);
+  border-radius:30px;
+  box-shadow:none;
+  -webkit-backdrop-filter:blur(16px) saturate(125%);
+  backdrop-filter:blur(16px) saturate(125%);
+}
+body:has(#bookingForm) .queue-calendar-panel .calendar-shell { width:100%; max-width:440px; padding:0; }
+body:has(#bookingForm) .queue-calendar-panel .calendarHeader { margin-bottom:14px; gap:8px; }
+body:has(#bookingForm) .queue-calendar-panel .calendarTitle { font-size:clamp(18px,2vw,22px); }
+body:has(#bookingForm) .queue-calendar-panel .calendarGrid { gap:6px; }
+body:has(#bookingForm) .queue-calendar-panel .day { font-size:16px; font-weight:600; }
+body:has(#bookingForm) .queue-calendar-panel .dayLabel { font-size:11px; }
+body:has(#bookingForm) .queue-calendar-panel .calendarLegend { justify-content:center; gap:6px 12px; margin-top:14px; font-size:12px; }
+body:has(#bookingForm) .queue-calendar-panel .calendarStats { margin:14px auto 0; padding:9px 14px; width:fit-content; max-width:100%; justify-content:center; font-size:12px; gap:5px 8px; background:var(--queue-action); border:1px solid var(--queue-edge); }
+body:has(#bookingForm) .queue-calendar-panel .calendar-manage-row { margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; }
+body:has(#bookingForm) .queue-calendar-panel .calendar-manage-row button { color:var(--sg-link); background:var(--queue-action); box-shadow:none; border-color:var(--queue-edge); }
+body:has(#bookingForm) .queue-layout .queue-summary-panel {
+  background:transparent;
+  padding:0;
+  border:0;
+  box-shadow:none;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+body:has(#bookingForm) .queue-summary-panel .summary,
+body:has(#bookingForm) .queue-summary-panel .summary.assist-inactive {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+}
+body:has(#bookingForm) .queue-summary-panel .summary.assist-inactive .box:has(#countTotal) { grid-column:1/-1; }
+body:has(#bookingForm) .queue-summary-panel .summary .box {
+  background:var(--queue-tile);
+  border:1px solid var(--queue-edge);
+  border-radius:25px;
+  padding:12px 15px;
+  min-width:0;
+  text-align:left;
+  line-height:1.4;
+  font-size:13px;
+}
+body:has(#bookingForm) .queue-summary-panel .summary strong { margin:3px 0 0; font-size:32px; line-height:1.2; }
+body:has(#bookingForm) .queue-summary-panel .summary .box:has(#countTotal)::before { background:#0a6cff; }
+body:has(#bookingForm) .queue-form-panel .tabs { margin-bottom:16px; }
+body:has(#bookingForm) #bookingForm { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 12px; }
+body:has(#bookingForm) #bookingForm > .deposit-panel { grid-column:1/-1; }
+body:has(#bookingForm) #bookingForm .field-label { font-size:13px; margin-bottom:6px; }
+body:has(#bookingForm) #bookingForm input:not([type=radio]):not([type=checkbox]),
+body:has(#bookingForm) #bookingForm select,
+body:has(#bookingForm) #bookingForm textarea {
+  border-color:var(--queue-edge);
+  background-color:var(--sg-field);
+  box-shadow:none;
+  min-height:48px;
+}
+body:has(#bookingForm) #bookingForm #note { min-height:76px; }
+body:has(#bookingForm) #bookingForm #bookingSubmitBtn {
+  background:var(--queue-blue);
+  border:1px solid var(--queue-edge);
+  min-height:52px;
+  box-shadow:0 6px 12px -8px rgba(10,98,230,.5);
+}
+body:has(#bookingForm) .queue-list-panel .queue-list-title { font-size:17px; margin:0 0 14px; line-height:1.4; }
+body:has(#bookingForm) .queue-list-panel:has(.tl-toolbar) .queue-list-title { display:none; }
+body:has(#bookingForm) .queue-list-panel .tl-toolbar { gap:8px; margin-bottom:12px; }
+body:has(#bookingForm) .queue-list-panel .tl-heading { font-size:17px; }
+body:has(#bookingForm) .queue-list-panel .tl-controls { gap:4px; }
+body:has(#bookingForm) .queue-list-panel .tl-toggle { padding:6px 10px; box-shadow:none; min-height:36px; font-size:12px; }
+body:has(#bookingForm) .queue-list-panel .tl-toggle[aria-pressed=true] { color:var(--sg-link); border-color:var(--queue-edge); background:var(--sg-active); }
+body:has(#bookingForm) .queue-list-panel #list { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+body:has(#bookingForm) .queue-list-panel .booking-card {
+  min-width:0;
+  background:var(--queue-card);
+  border:1px solid var(--queue-edge);
+  border-radius:24px;
+  padding:10px 11px;
+}
+body:has(#bookingForm) .queue-list-panel .booking-card.expanded { grid-column:1/-1; }
+body:has(#bookingForm) .queue-list-panel .booking-card .card-main { gap:10px; }
+body:has(#bookingForm) .queue-list-panel .booking-card .card-name { font-weight:600; }
+body:has(#bookingForm) .queue-list-panel .booking-card .card-gender { font-size:13px; flex-shrink:0; }
+body:has(#bookingForm) .queue-list-panel .booking-card .phone-quick { background:var(--queue-action); }
+body:has(#bookingForm) .queue-list-panel .booking-card .time-pill { font-size:20px; min-width:80px; }
+body:has(#bookingForm) .queue-list-panel .booking-card .card-main-info .card-sub { font-size:13px; }
+@media (min-width:1000px) {
+  body:has(#bookingForm) .queue-layout {
+    display:grid;
+    grid-template-columns:minmax(300px,1fr) minmax(0,1.95fr);
+    align-items:start;
+    gap:16px;
+  }
+  body:has(#bookingForm) .queue-layout .panel { padding:18px; }
+  body:has(#bookingForm) .queue-layout .queue-summary-panel { padding:0; }
+  body:has(#bookingForm) .queue-calendar-panel .day { font-size:17px; }
+  body:has(#bookingForm) #bookingForm { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  body:has(#bookingForm) #bookingForm > .full:has(#service) { grid-column:span 2; }
+}
+@media (min-width:1200px) {
+  body:has(#bookingForm) .queue-list-panel #list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  body:has(#bookingForm) .queue-list-panel .booking-card .card-main { gap:8px; }
+  body:has(#bookingForm) .queue-list-panel .booking-card .time-pill { min-width:72px; font-size:18px; padding-inline:8px; }
+}
+@media (max-width:600px) {
+  body:has(#bookingForm) .topbar #logoutBtn { width:44px; padding:0; }
+  body:has(#bookingForm) .topbar #logoutBtn span { display:none; }
+  body:has(#bookingForm) .topbar .title { font-size:15px; }
+  body:has(#bookingForm) .topbar .subtitle { font-size:11px; }
+  body:has(#bookingForm) .wrap { padding-top:18px; }
+  body:has(#bookingForm) .queue-layout .panel { padding:16px; }
+  body:has(#bookingForm) .queue-layout .queue-summary-panel { padding:0; }
+  body:has(#bookingForm) .queue-list-panel .booking-card .time-pill { min-width:70px; font-size:18px; padding-inline:9px; }
+  body:has(#bookingForm) .queue-list-panel .booking-card .card-main { gap:8px; }
+}
+@media (max-width:360px) {
+  body:has(#bookingForm) { --queue-gutter:12px; }
+  body:has(#bookingForm) .queue-layout .panel { padding:12px; }
+  body:has(#bookingForm) .queue-layout .queue-summary-panel { padding:0; }
+  body:has(#bookingForm) #bookingForm { grid-template-columns:minmax(0,1fr); }
+  body:has(#bookingForm) .queue-list-panel .booking-card .time-pill { min-width:58px; font-size:16px; padding-inline:6px; }
+  body:has(#bookingForm) .queue-list-panel .booking-card .card-main { gap:6px; }
+}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
+  body:has(#bookingForm) .queue-layout :is(.panel,.summary .box,.booking-card),
+  body:has(#bookingForm) .topbar {
+    background:var(--sg-solid);
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    border-color:var(--sg-line);
+  }
+  body:has(#bookingForm) .queue-layout .queue-summary-panel { background:transparent; }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  body:has(#bookingForm) .queue-layout .panel { background:var(--sg-solid); }
+  body:has(#bookingForm) .queue-layout .queue-summary-panel { background:transparent; }
+}
+
 /* ---------- Accessibility fallbacks (must stay last) ---------- */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   body:has(#bookingForm) :is(.topbar, .panel, .overlay .modal) {

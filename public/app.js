@@ -310,6 +310,14 @@ async function loadCalendar() {
 }
 
 function renderCalendar() {
+  // Presentation only: reflect the selected date without changing booking state.
+  const pageTitle = document.getElementById('queuePageTitle');
+  const pageDate = document.getElementById('queuePageDate');
+  if (pageTitle) pageTitle.textContent = selectedDate === getTodayTH() ? 'คิววันนี้' : 'คิววันที่เลือก';
+  if (pageDate) {
+    const [y,m,d] = selectedDate.split('-').map(Number);
+    pageDate.textContent = new Date(y,m-1,d,12).toLocaleDateString('th-TH', {weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  }
   calendarDaysEl.innerHTML = '';
 
   const firstDay = new Date(
@@ -699,6 +707,11 @@ function renderSummary() {
     .getElementById('countTotal')
     .textContent =
       bank + sindy + assist;
+  const label = (selectedDate === getTodayTH() ? 'คิววันนี้' : 'คิววันที่เลือก') + ' · ' + (bank + sindy + assist);
+  const listTitle = document.getElementById('queueListTitle');
+  if (listTitle) listTitle.textContent = label;
+  const timelineTitle = document.querySelector('.queue-list-panel .tl-heading');
+  if (timelineTitle) timelineTitle.textContent = label;
 }
 
 /* =========================
