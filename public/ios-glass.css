@@ -314,6 +314,173 @@ body:has(#bookingForm) .day.today {
     0 8px 18px -6px rgba(10, 98, 230, .7);
 }
 
+
+/* ---------- Flat glass refinement: reference calendar and queue cards ---------- */
+/* Keep existing palette, font stack, density states and all controls. */
+body:has(#bookingForm) :is(.topbar,.panel,.booking-card,.booking-card.expanded,.summary .box,.calendarStats) {
+  box-shadow: none;
+}
+body:has(#bookingForm) .calendarHeader button {
+  box-shadow: none;
+  border: 0;
+  background: var(--sg-field);
+  color: var(--sg-link);
+  font-size: 30px;
+  line-height: 1;
+}
+body:has(#bookingForm) .day,
+body:has(#bookingForm) .day:is(.low,.mid,.high,.closed) {
+  box-shadow: none;
+  border-color: transparent;
+}
+body:has(#bookingForm) .day.today {
+  box-shadow: 0 6px 14px -9px rgba(10,98,230,.55);
+}
+body:has(#bookingForm) .day.closed.today {
+  /* A selected closed day must still communicate closure. */
+  color: var(--sg-closed-text);
+  background: var(--sg-closed-bg);
+  outline: 2px solid var(--sg-link);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+body:has(#bookingForm) .day:focus-visible {
+  outline: 2px solid var(--sg-link);
+  outline-offset: 3px;
+}
+body:has(#bookingForm) .booking-list { gap: 10px; }
+body:has(#bookingForm) :is(.booking-card,.booking-card.expanded) {
+  border: 1px solid transparent;
+  border-radius: 26px;
+  padding: 12px;
+  gap: 0;
+  background: var(--sg-card);
+}
+body:has(#bookingForm) .booking-card .card-main {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+body:has(#bookingForm) .booking-card .time-pill {
+  min-width: 80px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: none;
+  font-size: 20px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+body:has(#bookingForm) .booking-card .card-main-info {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+}
+body:has(#bookingForm) .booking-card .card-identity {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+  min-width: 0;
+}
+body:has(#bookingForm) .booking-card .card-identity .badge {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+body:has(#bookingForm) .booking-card .card-name {
+  color: var(--sg-text);
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+body:has(#bookingForm) .booking-card .card-gender {
+  font-size: 12px;
+  line-height: 1.4;
+}
+body:has(#bookingForm) .booking-card .card-main-info .card-sub {
+  color: var(--sg-muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+body:has(#bookingForm) .booking-card .card-main-info .card-sub:empty { display: none; }
+body:has(#bookingForm) .booking-card .card-main-info .deposit-tag {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+body:has(#bookingForm) .booking-card .card-quick-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+body:has(#bookingForm) .booking-card .phone-quick {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--sg-link);
+  background: var(--sg-field);
+  text-decoration: none;
+}
+body:has(#bookingForm) .booking-card .toggle-detail {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--sg-link);
+  font-size: 12px;
+}
+body:has(#bookingForm) .booking-card:not(.expanded) .card-detail {
+  display: none;
+}
+body:has(#bookingForm) .booking-card.expanded .card-detail {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+@media (not (prefers-color-scheme: dark)) {
+  body:has(#bookingForm) :is(.topbar,.panel) {
+    border-color: rgba(255,255,255,.65);
+  }
+  body:has(#bookingForm) :is(.booking-card,.booking-card.expanded) {
+    background: rgba(255,255,255,.54);
+  }
+  body:has(#bookingForm) .booking-card .phone-quick {
+    background: rgba(255,255,255,.7);
+  }
+}
+@media (max-width: 600px) {
+  body:has(#bookingForm) .booking-card .card-main { gap: 9px; }
+  body:has(#bookingForm) :is(.booking-card,.booking-card.expanded) { padding: 11px; border-radius: 23px; }
+  body:has(#bookingForm) .booking-card .time-pill { min-width: 70px; padding: 0 9px; font-size: 18px; }
+}
+@media (max-width: 360px) {
+  body:has(#bookingForm) .booking-card .card-main { gap: 6px; }
+  body:has(#bookingForm) .booking-card .time-pill { min-width: 60px; padding: 0 6px; font-size: 16px; }
+  body:has(#bookingForm) .booking-card .card-name { font-size: 14px; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body:has(#bookingForm) :is(.booking-card,.booking-card.expanded) {
+    background: var(--sg-solid);
+    border-color: var(--sg-line);
+  }
+}
+
 /* ---------- Accessibility fallbacks (must stay last) ---------- */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   body:has(#bookingForm) :is(.topbar, .panel, .overlay .modal) {
