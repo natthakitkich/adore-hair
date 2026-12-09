@@ -44,9 +44,10 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   const layout=document.querySelector('.queue-layout'),sidebar=document.querySelector('.queue-sidebar'),workspace=document.querySelector('.queue-workspace');
   check(layout&&sidebar&&workspace,'responsive layout groups');
   const wide=innerWidth>=1000;
-  check(getComputedStyle(layout).display===(wide?'grid':'flex'),'responsive layout breakpoint');
+  check(getComputedStyle(layout).display==='flex'&&getComputedStyle(layout).flexDirection==='column','vertical layout on all viewports');
   const left=sidebar.getBoundingClientRect(),right=workspace.getBoundingClientRect();
-  check(wide?(right.left>=left.right-1&&Math.abs(right.top-left.top)<2):right.top>=left.bottom-1,'desktop columns or mobile stack');
+  check(right.top>=left.bottom-1&&Math.abs(right.left-left.left)<2,'calendar and summary above form and list');
+  if(wide)check(document.querySelector('.wrap').getBoundingClientRect().width<=981,'centered desktop content width');
   check(document.documentElement.scrollWidth<=innerWidth+1,'no horizontal page overflow');
   check(getComputedStyle(document.body).fontFamily.startsWith('Inter')||getComputedStyle(document.body).fontFamily.startsWith('"Inter"'),'original font stack');
   check($('g-male').nextElementSibling.textContent.includes('👨')&&$('g-female').nextElementSibling.textContent.includes('👩'),'gender emoji preserved');
@@ -138,7 +139,7 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   check(row.querySelector('.card-gender').textContent.includes('👩'),'card gender emoji retained');
   check($('queueListTitle').textContent.endsWith(' · 5'),'actual list count');
   const listColumns=getComputedStyle($('list')).gridTemplateColumns.split(' ').length;
-  check(listColumns===(innerWidth>=1200?2:1),'responsive queue list columns');
+  check(listColumns===1,'single-column queue list on all viewports');
   check(row.querySelector('.card-name').textContent==='Fixture 101'&&row.querySelector('.card-main-info .card-sub').textContent==='Test','name and service separated');
   check(quick?.getAttribute('href')==='tel:0891234567'&&quick.getBoundingClientRect().width>=44,'direct phone action');
   check(!card(105).querySelector('.phone-quick'),'no invalid phone shortcut');
