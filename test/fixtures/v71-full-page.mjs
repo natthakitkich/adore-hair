@@ -58,11 +58,13 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   check($('countAssist').closest('.box').hidden&&getComputedStyle($('countAssist').closest('.box')).display==='none','Assist remains disabled');
   const colorScheme=getComputedStyle(document.body).backgroundImage;
   check(colorScheme.includes(dark?'rgb(32, 58, 85)':'rgb(216, 233, 253)'),'reference palette');
+  const checkFieldOrder=()=>{const fields=[...$('bookingForm').children];const keys=['time','g-male','phone','name'];const order=keys.map(id=>fields.findIndex(el=>el.contains($(id))));check(order.every((n,i)=>n===i),'shared booking field order: '+order.join(','));};
+  checkFieldOrder();
   const main=$('depositStatus').closest('fieldset'),edit=$('editDepositStatus').closest('fieldset'),special=$('specialDepositStatus').closest('fieldset');
   check(main.hidden&&getComputedStyle(main).display==='none','Bank invisible');
   check(!document.querySelector('input[name=ownerDeposit],input[name=ownerEditDeposit],input[name=ownerSpecialDeposit]'),'legacy duplicate');
   check($('ownerChatName')&&$('ownerEditChatName')&&$('ownerSpecialChatName'),'chat fields retained');
-  document.querySelector('.tab[data-tab=Sindy]').click();check(!main.hidden,'Sindy visible');
+  document.querySelector('.tab[data-tab=Sindy]').click();check(!main.hidden,'Sindy visible');checkFieldOrder();
   check(getComputedStyle($('serviceChoice')).borderTopLeftRadius===getComputedStyle($('time')).borderTopLeftRadius,'Sindy service capsule');
   check($('depositNo').getAttribute('aria-pressed')==='true','default no');
   check($('depositAmount').parentElement.hidden&&$('depositSlip').parentElement.hidden,'no amount or slip');
@@ -71,7 +73,7 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   $('depositYes').click();check(!$('depositAmount').parentElement.hidden&&!$('depositSlip').parentElement.hidden,'yes reveals both');
   checkDepositColors(main);
   $('depositAmount').value='300';await request();check(window.__v71Requests.at(-1).body.deposit.amount_satang===30000&&!window.__v71Requests.at(-1).body.deposit.slip_jpeg,'slip optional');
-  document.querySelector('.tab[data-tab=Bank]').click();check(main.hidden,'Bank hidden after switch');await request();check(!('deposit' in window.__v71Requests.at(-1).body),'Bank payload clean');
+  document.querySelector('.tab[data-tab=Bank]').click();check(main.hidden,'Bank hidden after switch');checkFieldOrder();await request();check(!('deposit' in window.__v71Requests.at(-1).body),'Bank payload clean');
   const b={id:1,stylist:'Sindy',date:selectedDate,time:'13:00',name:'Synthetic',gender:'female',service:'ทำสีผม',note:'หมายเหตุเดิม\\n\\n[ADORE_BOOKING_EXTRA_V1]{"chat_name":"Chat Example","deposit":"yes"}[/ADORE_BOOKING_EXTRA_V1]',duration_minutes:60};
   openEditModal(b);await wait(50);check(!edit.hidden&&$('ownerEditChatName').value==='Chat Example'&&$('editNote').value==='หมายเหตุเดิม','legacy note and chat');
   $('editDepositYes').click();checkDepositColors(edit);

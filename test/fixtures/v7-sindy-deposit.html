@@ -24,7 +24,7 @@ try{
  numeric('depositAmount');await request();check(lastRequest.deposit.amount_satang===50000&&!lastRequest.deposit.slip_jpeg,'whole baht; optional slip');
  $('depositAmount').value='500.25';invalid=false;try{await request();}catch(e){invalid=true;}check(invalid,'submit rejects bypassed fractional input');enter('depositAmount','500');
  const dt=new DataTransfer();const c=document.createElement('canvas');c.width=100;c.height=150;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,100,150);ctx.fillStyle='black';ctx.fillText('TEST SLIP',10,20);
- const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));dt.items.add(new File([blob],'test.png',{type:'image/png'}));$('depositSlip').files=dt.files;await $('depositSlip').onchange();
+ const bytes=Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]),ch=>ch.charCodeAt(0));dt.items.add(new File([bytes],'test.png',{type:'image/png'}));$('depositSlip').files=dt.files;await $('depositSlip').onchange();
  await request();check(lastRequest.deposit.slip_jpeg?.startsWith('/9j/'),'image converted to JPEG');
  document.querySelector('[data-tab=Bank]').click();check(main.hidden,'switch back Bank');await request();check(!('deposit' in lastRequest),'Bank never inherits slip');
  openEditModal({id:1,stylist:'Sindy'});check(!edit.hidden&&$('editDepositStatus').value==='unrecorded','old booking not assigned status');await request('/bookings/1','PUT');check(!('deposit' in lastRequest),'legacy edit preserves missing state');
