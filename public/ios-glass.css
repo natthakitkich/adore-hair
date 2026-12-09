@@ -693,23 +693,22 @@ body:has(#bookingForm) .queue-list-panel .booking-card .card-gender { font-size:
 body:has(#bookingForm) .queue-list-panel .booking-card .phone-quick { background:var(--queue-action); }
 body:has(#bookingForm) .queue-list-panel .booking-card .time-pill { font-size:20px; min-width:80px; }
 body:has(#bookingForm) .queue-list-panel .booking-card .card-main-info .card-sub { font-size:13px; }
+/* Desktop: restore the original vertical reading order; keep glass styling. */
 @media (min-width:1000px) {
+  body:has(#bookingForm) .wrap {
+    max-width:980px;
+  }
   body:has(#bookingForm) .queue-layout {
-    display:grid;
-    grid-template-columns:minmax(300px,1fr) minmax(0,1.95fr);
-    align-items:start;
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
     gap:16px;
   }
   body:has(#bookingForm) .queue-layout .panel { padding:18px; }
   body:has(#bookingForm) .queue-layout .queue-summary-panel { padding:0; }
   body:has(#bookingForm) .queue-calendar-panel .day { font-size:17px; }
-  body:has(#bookingForm) #bookingForm { grid-template-columns:repeat(3,minmax(0,1fr)); }
-  body:has(#bookingForm) #bookingForm > .full:has(#service) { grid-column:span 2; }
-}
-@media (min-width:1200px) {
-  body:has(#bookingForm) .queue-list-panel #list { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  body:has(#bookingForm) .queue-list-panel .booking-card .card-main { gap:8px; }
-  body:has(#bookingForm) .queue-list-panel .booking-card .time-pill { min-width:72px; font-size:18px; padding-inline:8px; }
+  body:has(#bookingForm) #bookingForm { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  body:has(#bookingForm) .queue-list-panel #list { grid-template-columns:minmax(0,1fr); }
 }
 @media (max-width:600px) {
   body:has(#bookingForm) .topbar #logoutBtn { width:44px; padding:0; }
