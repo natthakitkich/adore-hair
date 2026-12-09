@@ -170,7 +170,7 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   check($('bookingTimeHint').textContent.includes('Bank'),'full hint identifies selected stylist');
   document.querySelector('.tab[data-tab=Sindy]').click();check(time.dataset.slotState==='available'&&!time.disabled&&!!time.value&&!submit.disabled,'Sindy remains available');check(cap.hidden,'Bank summary hidden for Sindy');
   document.querySelector('.tab[data-tab=Bank]').click();expectState('full','คิวเต็มแล้ว');
-  window.__depositRows.pop();await loadBookings();check(time.dataset.slotState==='available'&&time.value==='22:00:00'&&!submit.disabled,'free slot restored');expectCap(1,1);check(capRow('male').textContent.includes('คิวสุดท้าย'),'last male slot');
+  window.__depositRows.pop();await loadBookings();check(time.dataset.slotState==='available'&&time.value==='22:00:00'&&!submit.disabled,'free slot restored');expectCap(1,1);check(capRow('male').title.includes('คิวสุดท้าย')&&capRow('male').querySelector('strong').textContent==='1','last male slot');
   // The existing policy allows a 22:00 start, even for the 120-minute service.
   // Restore that booking, then free a single internal one-hour gap instead.
   window.__depositRows.push({...fixture(209,'Bank','22:00:00'),gender:'male',duration_minutes:60});
@@ -178,11 +178,21 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   $('g-female').checked=true;$('g-female').dispatchEvent(new Event('change',{bubbles:true}));expectState('full','คิวเต็มแล้ว');expectCap(1,0);
   $('g-male').checked=true;$('g-male').dispatchEvent(new Event('change',{bubbles:true}));
   // Two adjacent one-hour appointments fit, but only one two-hour appointment.
-  window.__depositRows=Array.from({length:8},(_,i)=>({...fixture(300+i,'Bank',String(15+i).padStart(2,'0')+':00:00'),gender:'male',duration_minutes:60}));await loadBookings();expectCap(2,1);check(capRow('female').textContent.includes('คิวสุดท้าย'),'last female slot');
+  window.__depositRows=Array.from({length:8},(_,i)=>({...fixture(300+i,'Bank',String(15+i).padStart(2,'0')+':00:00'),gender:'male',duration_minutes:60}));await loadBookings();expectCap(2,1);check(capRow('female').title.includes('คิวสุดท้าย')&&capRow('female').querySelector('strong').textContent==='1','last female slot');
   // Two isolated one-hour gaps do not form one two-hour appointment.
   window.__depositRows=Array.from({length:10},(_,i)=>i).filter(i=>i!==0&&i!==3).map(i=>({...fixture(400+i,'Bank',String(13+i).padStart(2,'0')+':00:00'),gender:'male',duration_minutes:60}));await loadBookings();expectCap(2,0);
   // Thirty-minute starts are not independent bookings. A free day is 10 or 5, not 19.
   window.__depositRows=[];await loadBookings();expectCap(10,5);
+  const heading=cap.closest('.bank-time-heading'),timeLabel=heading?.querySelector('label');
+  check(heading&&timeLabel?.htmlFor==='time'&&heading.nextElementSibling===time,'capacity shares existing time label row');
+  const capRect=cap.getBoundingClientRect(),labelRect=timeLabel.getBoundingClientRect(),headingRect=heading.getBoundingClientRect();
+  check(capRect.left>=labelRect.right-1&&capRect.right<=headingRect.right+1&&capRect.height<=labelRect.height+1,'compact inline summary fits label row');
+  const before=time.getBoundingClientRect(),formHeight=$('bookingForm').getBoundingClientRect().height;
+  cap.hidden=true;
+  const after=time.getBoundingClientRect();
+  check(Math.abs(before.top-after.top)<1&&Math.abs(before.height-after.height)<1&&Math.abs(before.width-after.width)<1&&Math.abs(formHeight-$('bookingForm').getBoundingClientRect().height)<1,'capacity does not resize or shift original form');
+  cap.hidden=false;
+  check(cap.querySelector('.bank-capacity-note').textContent.includes('ไม่รวมกัน'),'accessible independent capacity description');
   window.__rules=[{kind:'closed',stylist:'Bank',start_min:780,end_min:900}];await loadBookings();expectCap(8,4);
   window.__depositRows=[];window.__rules=[{kind:'closed',stylist:'Bank',start_min:0,end_min:1440}];await loadBookings();expectState('staff-closed','ช่างปิดรับคิว');expectCap(0,0);
   window.__rules=[];window.__shopClosed=true;await loadBookings();expectState('closed','ร้านปิด');check(cap.hidden,'capacity hidden when shop closed');
