@@ -170,7 +170,11 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   check($('bookingTimeHint').textContent.includes('Bank'),'full hint identifies selected stylist');
   document.querySelector('.tab[data-tab=Sindy]').click();check(time.dataset.slotState==='available'&&!time.disabled&&!!time.value&&!submit.disabled,'Sindy remains available');check(cap.hidden,'Bank summary hidden for Sindy');
   document.querySelector('.tab[data-tab=Bank]').click();expectState('full','คิวเต็มแล้ว');
-  window.__depositRows.pop();await loadBookings();check(time.dataset.slotState==='available'&&time.value==='22:00:00'&&!submit.disabled,'free slot restored');expectCap(1,0);check(capRow('male').textContent.includes('คิวสุดท้าย'),'last male slot');
+  window.__depositRows.pop();await loadBookings();check(time.dataset.slotState==='available'&&time.value==='22:00:00'&&!submit.disabled,'free slot restored');expectCap(1,1);check(capRow('male').textContent.includes('คิวสุดท้าย'),'last male slot');
+  // The existing policy allows a 22:00 start, even for the 120-minute service.
+  // Restore that booking, then free a single internal one-hour gap instead.
+  window.__depositRows.push({...fixture(209,'Bank','22:00:00'),gender:'male',duration_minutes:60});
+  window.__depositRows=window.__depositRows.filter(b=>b.time!=='16:00:00');await loadBookings();expectCap(1,0);
   $('g-female').checked=true;$('g-female').dispatchEvent(new Event('change',{bubbles:true}));expectState('full','คิวเต็มแล้ว');expectCap(1,0);
   $('g-male').checked=true;$('g-male').dispatchEvent(new Event('change',{bubbles:true}));
   // Two adjacent one-hour appointments fit, but only one two-hour appointment.
