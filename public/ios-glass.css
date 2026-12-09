@@ -772,22 +772,30 @@ body:has(#bookingForm) #time[data-slot-state="staff-closed"] {
 body:has(#bookingForm) .sh-time-hint[data-slot-state="full"],
 body:has(#bookingForm) .sh-time-hint[data-slot-state="unavailable"] {color:var(--sg-high-text);}
 body:has(#bookingForm) .sh-time-hint:empty {display:none;}
-/* Compact Bank capacity summary within the existing time field. */
+/* Inline capacity beside the existing time label, no additional card or row. */
+body:has(#bookingForm) .bank-time-heading {
+  display:flex;align-items:baseline;justify-content:space-between;gap:4px;min-width:0;
+}
+body:has(#bookingForm) .bank-time-heading > label {flex:0 0 auto;}
 body:has(#bookingForm) #bankCapacity[hidden] {display:none!important;}
 body:has(#bookingForm) #bankCapacity {
-  display:grid;gap:4px;margin:0 0 8px;
-  padding:8px 10px;border-radius:15px;
-  background:var(--sg-field);border:1px solid var(--sg-line);
-  font-size:12px;line-height:1.5;
+  display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+  font-size:11px;line-height:1;margin:0;padding:0;min-width:0;
+  font-variant-numeric:tabular-nums;
 }
 body:has(#bookingForm) .bank-capacity-row {
-  display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 6px;min-width:0;
+  display:inline-flex;align-items:baseline;gap:2px;white-space:nowrap;
 }
-body:has(#bookingForm) .bank-capacity-name {color:var(--sg-text);}
+body:has(#bookingForm) .bank-capacity-row + .bank-capacity-row::before {
+  content:'·';color:var(--sg-muted);margin-inline-end:2px;
+}
 body:has(#bookingForm) .bank-capacity-value {font-weight:600;color:var(--sg-low-text);}
 body:has(#bookingForm) .bank-capacity-row[data-capacity-state="last"] .bank-capacity-value {color:var(--sg-mid-text);}
 body:has(#bookingForm) .bank-capacity-row[data-capacity-state="full"] .bank-capacity-value {color:var(--sg-high-text);}
-body:has(#bookingForm) .bank-capacity-note {font-size:11px;color:var(--sg-muted);line-height:1.4;}
+body:has(#bookingForm) .bank-capacity-note {
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+  clip-path:inset(50%);white-space:nowrap;border:0;
+}
 /* ---------- Accessibility fallbacks (must stay last) ---------- */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   body:has(#bookingForm) :is(.topbar, .panel, .overlay .modal) {
