@@ -159,22 +159,34 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   window.__hoursDelay=0;
   const time=$('time'),submit=$('bookingSubmitBtn');
   const selectedLabel=()=>time.selectedOptions[0]?.textContent;
+  const cap=$('bankCapacity');
+  const capRow=g=>cap.querySelector('[data-gender="'+g+'"]');
+  const expectCap=(male,female)=>{check(!cap.hidden&&Number(capRow('male').dataset.count)===male&&Number(capRow('female').dataset.count)===female,'Bank capacity expected '+male+'/'+female+' got '+capRow('male').dataset.count+'/'+capRow('female').dataset.count);};
   const expectState=(state,label)=>{check(time.dataset.slotState===state,'slot state expected '+state+' got '+time.dataset.slotState);check(selectedLabel()===label&&time.value===''&&time.disabled&&submit.disabled,'disabled explicit label '+label+' got '+selectedLabel());};
   document.querySelector('.tab[data-tab=Bank]').click();
   $('g-male').checked=true;$('g-male').dispatchEvent(new Event('change',{bubbles:true}));
   window.__depositRows=Array.from({length:10},(_,i)=>({...fixture(200+i,'Bank',String(13+i).padStart(2,'0')+':00:00'),gender:'male',duration_minutes:60}));
-  await loadBookings();expectState('full','คิวเต็มแล้ว');
+  await loadBookings();expectState('full','คิวเต็มแล้ว');expectCap(0,0);
   check($('bookingTimeHint').textContent.includes('Bank'),'full hint identifies selected stylist');
-  document.querySelector('.tab[data-tab=Sindy]').click();check(time.dataset.slotState==='available'&&!time.disabled&&!!time.value&&!submit.disabled,'Sindy remains available');
+  document.querySelector('.tab[data-tab=Sindy]').click();check(time.dataset.slotState==='available'&&!time.disabled&&!!time.value&&!submit.disabled,'Sindy remains available');check(cap.hidden,'Bank summary hidden for Sindy');
   document.querySelector('.tab[data-tab=Bank]').click();expectState('full','คิวเต็มแล้ว');
-  window.__depositRows.pop();await loadBookings();check(time.dataset.slotState==='available'&&time.value==='22:00:00'&&!submit.disabled,'free slot restored');
-  window.__depositRows=[];window.__rules=[{kind:'closed',stylist:'Bank',start_min:0,end_min:1440}];await loadBookings();expectState('staff-closed','ช่างปิดรับคิว');
-  window.__rules=[];window.__shopClosed=true;await loadBookings();expectState('closed','ร้านปิด');
-  window.__shopClosed=false;window.__availabilityError=true;await loadBookings();expectState('error','โหลดเวลาไม่สำเร็จ');
-  window.__availabilityError=false;window.__availabilityDelay=80;const retryLoad=loadBookings();expectState('loading','กำลังตรวจสอบคิว…');await retryLoad;window.__availabilityDelay=0;
+  window.__depositRows.pop();await loadBookings();check(time.dataset.slotState==='available'&&time.value==='22:00:00'&&!submit.disabled,'free slot restored');expectCap(1,0);check(capRow('male').textContent.includes('คิวสุดท้าย'),'last male slot');
+  $('g-female').checked=true;$('g-female').dispatchEvent(new Event('change',{bubbles:true}));expectState('full','คิวเต็มแล้ว');expectCap(1,0);
+  $('g-male').checked=true;$('g-male').dispatchEvent(new Event('change',{bubbles:true}));
+  // Two adjacent one-hour appointments fit, but only one two-hour appointment.
+  window.__depositRows=Array.from({length:8},(_,i)=>({...fixture(300+i,'Bank',String(15+i).padStart(2,'0')+':00:00'),gender:'male',duration_minutes:60}));await loadBookings();expectCap(2,1);check(capRow('female').textContent.includes('คิวสุดท้าย'),'last female slot');
+  // Two isolated one-hour gaps do not form one two-hour appointment.
+  window.__depositRows=Array.from({length:10},(_,i)=>i).filter(i=>i!==0&&i!==3).map(i=>({...fixture(400+i,'Bank',String(13+i).padStart(2,'0')+':00:00'),gender:'male',duration_minutes:60}));await loadBookings();expectCap(2,0);
+  // Thirty-minute starts are not independent bookings. A free day is 10 or 5, not 19.
+  window.__depositRows=[];await loadBookings();expectCap(10,5);
+  window.__rules=[{kind:'closed',stylist:'Bank',start_min:780,end_min:900}];await loadBookings();expectCap(8,4);
+  window.__depositRows=[];window.__rules=[{kind:'closed',stylist:'Bank',start_min:0,end_min:1440}];await loadBookings();expectState('staff-closed','ช่างปิดรับคิว');expectCap(0,0);
+  window.__rules=[];window.__shopClosed=true;await loadBookings();expectState('closed','ร้านปิด');check(cap.hidden,'capacity hidden when shop closed');
+  window.__shopClosed=false;window.__availabilityError=true;await loadBookings();expectState('error','โหลดเวลาไม่สำเร็จ');check(cap.hidden,'capacity hidden when availability error');
+  window.__availabilityError=false;window.__availabilityDelay=80;const retryLoad=loadBookings();expectState('loading','กำลังตรวจสอบคิว…');check(cap.hidden,'capacity hidden while loading');await retryLoad;window.__availabilityDelay=0;
   check(time.dataset.slotState==='available'&&!!time.value&&!time.disabled,'recovered from failed request');
   window.__rulesError=true;await loadBookings();expectState('error','โหลดเวลาไม่สำเร็จ');
-  window.__rulesError=false;await loadBookings();check(time.dataset.slotState==='available'&&!time.disabled,'recovered rules');
+  window.__rulesError=false;await loadBookings();check(time.dataset.slotState==='available'&&!time.disabled,'recovered rules');expectCap(10,5);
   check(!window.__v71Errors.length,'runtime error: '+window.__v71Errors.join('; '));
   const themeResult=document.createElement('pre');themeResult.id='v72-theme';themeResult.textContent=dark?'dark':'light';$('v71-result').after(themeResult);$('v71-result').textContent='V71_FULL_PAGE_PASS';
  }catch(e){$('v71-result').textContent='V71_FULL_PAGE_FAIL: '+e.message;}
