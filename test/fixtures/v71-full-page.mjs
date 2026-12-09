@@ -158,6 +158,13 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   window.__depositRows=[];await loadBookings();check(!document.querySelector('.deposit-tag'),'old tags removed when no bookings');
   window.__hoursDelay=0;
   const time=$('time'),submit=$('bookingSubmitBtn');
+  // DOM order is shared by every stylist and also determines keyboard/reading order.
+  const fields=()=>[...$('bookingForm').children].slice(0,4).map(n=>n.querySelector('input,select')?.id).join(',');
+  check(fields()==='time,g-male,phone,name','time gender phone name order');
+  document.querySelector('.tab[data-tab=Sindy]').click();
+  check(fields()==='time,g-male,phone,name','Sindy same field order');
+  document.querySelector('.tab[data-tab=Bank]').click();
+  check(fields()==='time,g-male,phone,name','Bank same field order');
   const selectedLabel=()=>time.selectedOptions[0]?.textContent;
   const cap=$('bankCapacity');
   const capRow=g=>cap.querySelector('[data-gender="'+g+'"]');
