@@ -28,8 +28,8 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
  const $=id=>document.getElementById(id),check=(x,m)=>{if(!x)throw Error(m);};
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const dark=matchMedia('(prefers-color-scheme: dark)').matches;
- const primary=dark?'rgb(238, 245, 252)':'rgb(31, 48, 66)';
- const secondary=dark?'rgb(187, 205, 221)':'rgb(75, 96, 115)';
+ const primary=dark?'rgb(238, 245, 252)':'rgb(20, 36, 58)';
+ const secondary=dark?'rgb(187, 205, 221)':'rgb(90, 110, 134)';
  const color=(el)=>getComputedStyle(el).color;
  function checkDepositColors(panel){
   check(color(panel.querySelector('legend'))===primary,'deposit heading contrast '+color(panel.querySelector('legend')));
@@ -98,14 +98,14 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   $('fsClose').click();await wait(20);
   // Real loadBookings wrapper loads booking cards first and special-hours second.
   const fixture=(id,stylist,time,deposit)=>({id,stylist,date:selectedDate,time,name:'Fixture '+id,gender:'female',service:'Test',duration_minutes:60,...(deposit?{deposit}:{})});
-  window.__depositRows=[fixture(101,'Sindy','13:00:00',{status:'paid',amount_satang:50000,has_slip:true}),fixture(102,'Sindy','14:00:00',{status:'none',amount_satang:0,has_slip:false}),fixture(103,'Sindy','15:00:00',{status:'pending',amount_satang:25000,has_slip:false}),fixture(104,'Sindy','16:00:00'),fixture(105,'Bank','17:00:00')];
+  window.__depositRows=[{...fixture(101,'Sindy','13:00:00',{status:'paid',amount_satang:50000,has_slip:true}),phone:'0891234567',note:'หมายเหตุทดสอบ'},fixture(102,'Sindy','14:00:00',{status:'none',amount_satang:0,has_slip:false}),fixture(103,'Sindy','15:00:00',{status:'pending',amount_satang:25000,has_slip:false}),fixture(104,'Sindy','16:00:00'),fixture(105,'Bank','17:00:00')];
   const card=id=>document.querySelector('.booking-card[data-id="'+id+'"]');
   const assertTag=(id,status,expected)=>{
     const tags=card(id)?.querySelectorAll('.deposit-tag');
     check(tags?.length===1,'deposit card '+id+' must contain exactly one tag');
     const tag=tags[0];
     check(tag.dataset.status===status&&tag.textContent===expected,'wrong deposit tag '+id+' '+tag.textContent);
-    check(tag.parentElement===card(id)&&tag.previousElementSibling.classList.contains('card-sub')&&getComputedStyle(tag).display!=='none'&&tag.getBoundingClientRect().height>0,'deposit visible outside collapsed detail '+id);
+    check(tag.parentElement===card(id).querySelector('.card-main-info')&&tag.previousElementSibling.classList.contains('card-sub')&&getComputedStyle(tag).display!=='none'&&tag.getBoundingClientRect().height>0,'deposit visible outside collapsed detail '+id);
     if(status==='paid')check(color(tag)===colorProbe(),'paid color');
   };
   function colorProbe(){const p=document.createElement('span');p.style.color='var(--sg-low-text)';document.body.append(p);const c=color(p);p.remove();return c;}
@@ -118,7 +118,15 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   };
   window.__hoursDelay=100;
   const loading=loadBookings();await wait(30);checkCards();await loading;checkCards();
-  card(101).querySelector('.toggle-detail').click();check(card(101).classList.contains('expanded'),'expand card');
+  const row=card(101),quick=row.querySelector('.phone-quick'),toggle=row.querySelector('.toggle-detail');
+  check(row.querySelector('.card-name').textContent==='Fixture 101'&&row.querySelector('.card-main-info .card-sub').textContent==='Test','name and service separated');
+  check(quick?.getAttribute('href')==='tel:0891234567'&&quick.getBoundingClientRect().width>=44,'direct phone action');
+  check(!card(105).querySelector('.phone-quick'),'no invalid phone shortcut');
+  check(getComputedStyle(row).boxShadow==='none'&&getComputedStyle(row.querySelector('.time-pill')).boxShadow==='none','flat card and time');
+  check(row.scrollWidth<=row.clientWidth+1,'card fits width');
+  check(getComputedStyle(row.querySelector('.card-detail')).display==='none'&&toggle.getAttribute('aria-expanded')==='false','collapsed detail');
+  toggle.click();check(row.classList.contains('expanded')&&toggle.getAttribute('aria-expanded')==='true','expand card');
+  check(row.querySelector('.phone-call').getAttribute('href')==='tel:0891234567'&&row.querySelector('.card-detail').textContent.includes('หมายเหตุทดสอบ')&&row.querySelector('.manage-btn'),'retained details and management');
   await loadBookings();checkCards();check(card(101).classList.contains('expanded'),'expanded retained on refresh');
   renderTable();checkCards();
   const timeline=[...document.querySelectorAll('.tl-toggle')].find(b=>b.textContent==='Timeline');
