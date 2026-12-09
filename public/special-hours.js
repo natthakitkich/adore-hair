@@ -44,6 +44,7 @@
     shop_closed: false
   };
 
+  let rulesErrorDate = '';
   let refreshVersion = 0;
   let bookingVersion = 0;
   let busy = false;
@@ -409,7 +410,7 @@
     $('shDate').textContent = displayDate;
     $('shSummary').textContent = displayDate;
 
-    if(state.date!==date){state={date:'',rules:[],shop_closed:false};renderTable();renderTimeOptions();}
+    if(state.date!==date){rulesErrorDate='';state={date:'',rules:[],shop_closed:false};renderTable();renderTimeOptions();}
     try {
       const data = await api(
         `/owner/special-hours?date=${encodeURIComponent(date)}`
@@ -417,6 +418,7 @@
 
       if (version !== refreshVersion || date !== selectedDate) return;
 
+      rulesErrorDate='';
       state = {
         date,
         rules: Array.isArray(data.rules) ? data.rules : [],
@@ -431,7 +433,7 @@
       if (version !== refreshVersion) return;
       $('shStatus').textContent = error.message;
       $('shRows').replaceChildren();
-      state={date:'',rules:[],shop_closed:false};renderTimeOptions();renderBookingAvailability();
+      rulesErrorDate=date;state={date:'',rules:[],shop_closed:false};renderTimeOptions();renderBookingAvailability();
     }
   }
 
@@ -801,32 +803,62 @@
 
   /* Daily status cards are presentation only: never append them to bookings. */
   const timeHint=document.createElement('p');
-  timeHint.className='muted sh-time-hint';timeHint.setAttribute('role','status');
+  timeHint.className='muted sh-time-hint';timeHint.id='bookingTimeHint';timeHint.setAttribute('role','status');
+  timeSelect.setAttribute('aria-describedby',timeHint.id);
   timeSelect.after(timeHint);
   function startClosed(data,stylist,time,duration=60) {
     const m=toMinute(time);
     return data.shop_closed || data.rules.some(r=>r.kind==='closed' && r.stylist===stylist && (staffPolicy ? m<Number(r.end_min)&&m+duration>Number(r.start_min) : m>=Number(r.start_min)&&m<Number(r.end_min)));
   }
   const originalTimes=renderTimeOptions;
+  function syncTimeStatus(){
+    const slots=[...timeSelect.options].filter(o=>o.value);
+    const available=slots.filter(o=>!o.disabled);
+    const shopClosed=isSelectedDateClosed()||(state.date===selectedDate&&state.shop_closed);
+    const current=timeSelect.dataset.availabilityDate===selectedDate;
+    const loadState=timeSelect.dataset.availabilityState;
+    const duration=dur(selectedStylist,document.querySelector('[name=gender]:checked')?.value);
+    let status='available',label='',hint='';
+    if(shopClosed){status='closed';label='ร้านปิด';hint='ไม่รับคิวใหม่ในวันที่เลือก';}
+    else if((current&&loadState==='error')||rulesErrorDate===selectedDate){status='error';label='โหลดเวลาไม่สำเร็จ';hint='กรุณารีเฟรชเพื่อเช็กเวลาว่างอีกครั้ง';}
+    else if(!current||loadState!=='ready'||state.date!==selectedDate){status='loading';label='กำลังตรวจสอบคิว…';}
+    else if(!available.length){
+      if(slots.length&&slots.every(o=>o.dataset.staffClosed==='true')){
+        status='staff-closed';label='ช่างปิดรับคิว';hint=selectedStylist+' ปิดรับคิวในช่วงเวลาปกติของวันที่เลือก';
+      }else if(slots.length&&slots.every(o=>o.dataset.conflict==='true')){
+        status='full';label='คิวเต็มแล้ว';hint=selectedStylist+' ไม่มีเวลาว่างสำหรับบริการ '+duration+' นาที';
+      }else{
+        status='unavailable';label='ไม่มีคิวว่าง';hint=selectedStylist+' ไม่มีช่วงที่จองได้ตามคิวและเวลาเปิดรับ';
+      }
+    }
+    timeSelect.dataset.slotState=status;timeHint.dataset.slotState=status;timeHint.textContent=hint;
+    if(status!=='available'){
+      const existing=timeSelect.querySelector('option[data-slot-placeholder]');
+      const placeholder=existing||new Option(label,'',true,true);
+      placeholder.textContent=label;placeholder.disabled=true;placeholder.dataset.slotPlaceholder='true';
+      if(!existing)timeSelect.prepend(placeholder);
+      timeSelect.value='';timeSelect.disabled=true;bookingSubmitBtn.disabled=true;
+    }else{
+      timeSelect.querySelector('option[data-slot-placeholder]')?.remove();
+      timeSelect.disabled=false;bookingSubmitBtn.disabled=!timeSelect.value;
+    }
+  }
   renderTimeOptions=function(){
     const wanted=timeSelect.value;originalTimes();
     for(const opt of timeSelect.options){
-      if(state.date!==selectedDate){opt.disabled=true;continue;}
-      if(startClosed(state,selectedStylist,opt.value,dur(selectedStylist,document.querySelector('[name=gender]:checked')?.value))){
-        opt.disabled=true;opt.textContent=opt.value.slice(0,5)+' · '+selectedStylist+' ปิดคิว';
+      if(state.date===selectedDate&&startClosed(state,selectedStylist,opt.value,dur(selectedStylist,document.querySelector('[name=gender]:checked')?.value))){
+        opt.disabled=true;opt.dataset.staffClosed='true';opt.textContent=opt.value.slice(0,5)+' · '+selectedStylist+' ปิดคิว';
       }
     }
-    const available=[...timeSelect.options].filter(o=>!o.disabled);
+    const available=[...timeSelect.options].filter(o=>o.value&&!o.disabled);
     timeSelect.value=available.find(o=>o.value===wanted)?.value || available[0]?.value || '';
-    timeHint.textContent=state.date!==selectedDate?'กำลังตรวจสอบเวลาเปิด–ปิด หากโหลดไม่สำเร็จให้กดรีเฟรช':available.length?'เวลาที่ปิดคิวจะเลือกไม่ได้':'ไม่มีเวลาว่างสำหรับช่างคนนี้';
-    timeSelect.disabled=state.date!==selectedDate || !timeSelect.value;
-    bookingSubmitBtn.disabled=!timeSelect.value;
+    syncTimeStatus();
   };
   const originalAvailability=renderBookingAvailability;
-  renderBookingAvailability=function(){originalAvailability();if(state.date!==selectedDate || !timeSelect.value){timeSelect.disabled=true;bookingSubmitBtn.disabled=true;}};
+  renderBookingAvailability=function(){originalAvailability();syncTimeStatus();};
   // Prevent a submit via Enter while rules are loading or a selected time was closed.
   bookingForm.addEventListener('submit',event=>{
-    if(state.date!==selectedDate || !timeSelect.value || startClosed(state,selectedStylist,timeSelect.value,dur(selectedStylist,document.querySelector('[name=gender]:checked')?.value))){
+    if(timeSelect.dataset.slotState!=='available' || state.date!==selectedDate || !timeSelect.value || startClosed(state,selectedStylist,timeSelect.value,dur(selectedStylist,document.querySelector('[name=gender]:checked')?.value))){
       event.preventDefault();event.stopImmediatePropagation();showToast('กรุณาเลือกเวลาที่เปิดรับคิว');
     }
   },true);

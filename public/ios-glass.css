@@ -178,7 +178,7 @@ body:has(#bookingForm) textarea {
 }
 
 /* Time pickers: capsule with a drawn chevron (no images, CSP-safe) */
-body:has(#bookingForm) :is(#time, #editTime) {
+body:has(#bookingForm) :is(#time, #editTime, #serviceChoice, #editServiceChoice, #shSpecialService) {
   -webkit-appearance: none;
   appearance: none;
   padding: 0 44px 0 20px;
@@ -744,6 +744,34 @@ body:has(#bookingForm) .queue-list-panel .booking-card .card-main-info .card-sub
   body:has(#bookingForm) .queue-layout .queue-summary-panel { background:transparent; }
 }
 
+/* Availability states: readable even when the native select is disabled. */
+body:has(#bookingForm) #time[data-slot-state="full"],
+body:has(#bookingForm) #time[data-slot-state="unavailable"] {
+  color:var(--sg-high-text);
+  -webkit-text-fill-color:var(--sg-high-text);
+  background-color:var(--sg-high-bg);
+  border-color:var(--sg-line);
+  opacity:1;
+  padding-right:14px;
+  background-image:none;
+}
+body:has(#bookingForm) #time:is([data-slot-state="closed"],[data-slot-state="loading"],[data-slot-state="error"]) {
+  color:var(--sg-muted);
+  -webkit-text-fill-color:var(--sg-muted);
+  opacity:1;
+  padding-right:14px;
+  background-image:none;
+}
+body:has(#bookingForm) #time[data-slot-state="staff-closed"] {
+  color:var(--sg-closed-text);
+  -webkit-text-fill-color:var(--sg-closed-text);
+  opacity:1;
+  padding-right:14px;
+  background-image:none;
+}
+body:has(#bookingForm) .sh-time-hint[data-slot-state="full"],
+body:has(#bookingForm) .sh-time-hint[data-slot-state="unavailable"] {color:var(--sg-high-text);}
+body:has(#bookingForm) .sh-time-hint:empty {display:none;}
 /* ---------- Accessibility fallbacks (must stay last) ---------- */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   body:has(#bookingForm) :is(.topbar, .panel, .overlay .modal) {

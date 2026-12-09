@@ -4,7 +4,7 @@ const html=readFileSync('public/index.html','utf8');
 const boot=`<script>
 window.__v71Errors=[];window.addEventListener('error',e=>window.__v71Errors.push(e.message));
 window.__v71Requests=[];
-window.__v73Requests=[];window.__v73Mode='normal';window.__depositRows=[];window.__hoursDelay=0;
+window.__v73Requests=[];window.__v73Mode='normal';window.__depositRows=[];window.__hoursDelay=0;window.__rules=[];window.__availabilityError=false;window.__rulesError=false;window.__shopClosed=false;window.__availabilityDelay=0;
 window.fetch=async(input,options={})=>{
  const u=new URL(typeof input==='string'?input:input.url,location.href);
  const method=options.method||'GET';
@@ -17,8 +17,8 @@ window.fetch=async(input,options={})=>{
   const range=Array.from({length:days},(_,i)=>{const date=new Date(start+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+i);return {date:date.toISOString().slice(0,10),times:['14:00:00','16:00:00']};});
   data={staff,gender,start,end:range.at(-1).date,duration:staff==='Bank'&&gender==='female'?120:60,days:window.__v73Mode==='empty'?[]:range};
  }
- else if(u.pathname==='/owner/availability')data={bookings:window.__depositRows.filter(b=>b.date===u.searchParams.get('date')),pending:[],staff_settings:{assist_active:false}};
- else if(u.pathname==='/owner/special-hours'){if(window.__hoursDelay)await new Promise(resolve=>setTimeout(resolve,window.__hoursDelay));data={shop_closed:false,rules:[]};}
+ else if(u.pathname==='/owner/availability'){if(window.__availabilityDelay)await new Promise(r=>setTimeout(r,window.__availabilityDelay));if(window.__availabilityError)return new Response('{}',{status:503});data={bookings:window.__depositRows.filter(b=>b.date===u.searchParams.get('date')),pending:[],staff_settings:{assist_active:false}};}
+ else if(u.pathname==='/owner/special-hours'){if(window.__hoursDelay)await new Promise(resolve=>setTimeout(resolve,window.__hoursDelay));if(window.__rulesError)return new Response('{}',{status:503});data={shop_closed:window.__shopClosed,rules:window.__rules};}
  else if(u.pathname==='/closed-days'||u.pathname==='/owner/requests'||u.pathname==='/owner/special-hours')data=[];
  return new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}});
 };
@@ -63,6 +63,7 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   check(!document.querySelector('input[name=ownerDeposit],input[name=ownerEditDeposit],input[name=ownerSpecialDeposit]'),'legacy duplicate');
   check($('ownerChatName')&&$('ownerEditChatName')&&$('ownerSpecialChatName'),'chat fields retained');
   document.querySelector('.tab[data-tab=Sindy]').click();check(!main.hidden,'Sindy visible');
+  check(getComputedStyle($('serviceChoice')).borderTopLeftRadius===getComputedStyle($('time')).borderTopLeftRadius,'Sindy service capsule');
   check($('depositNo').getAttribute('aria-pressed')==='true','default no');
   check($('depositAmount').parentElement.hidden&&$('depositSlip').parentElement.hidden,'no amount or slip');
   const request=(path='/bookings',method='POST')=>ownerFetch(path,{method,body:JSON.stringify({stylist:selectedStylist,gender:'female',date:selectedDate,time:'13:00'})});
@@ -156,6 +157,24 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   window.__depositRows[0].deposit={status:'paid',amount_satang:75000,has_slip:false};await loadBookings();assertTag(101,'paid','มัดจำแล้ว 750 บาท');
   window.__depositRows=[];await loadBookings();check(!document.querySelector('.deposit-tag'),'old tags removed when no bookings');
   window.__hoursDelay=0;
+  const time=$('time'),submit=$('bookingSubmitBtn');
+  const selectedLabel=()=>time.selectedOptions[0]?.textContent;
+  const expectState=(state,label)=>{check(time.dataset.slotState===state,'slot state expected '+state+' got '+time.dataset.slotState);check(selectedLabel()===label&&time.value===''&&time.disabled&&submit.disabled,'disabled explicit label '+label+' got '+selectedLabel());};
+  document.querySelector('.tab[data-tab=Bank]').click();
+  $('g-male').checked=true;$('g-male').dispatchEvent(new Event('change',{bubbles:true}));
+  window.__depositRows=Array.from({length:10},(_,i)=>({...fixture(200+i,'Bank',String(13+i).padStart(2,'0')+':00:00'),gender:'male',duration_minutes:60}));
+  await loadBookings();expectState('full','คิวเต็มแล้ว');
+  check($('bookingTimeHint').textContent.includes('Bank'),'full hint identifies selected stylist');
+  document.querySelector('.tab[data-tab=Sindy]').click();check(time.dataset.slotState==='available'&&!time.disabled&&!!time.value&&!submit.disabled,'Sindy remains available');
+  document.querySelector('.tab[data-tab=Bank]').click();expectState('full','คิวเต็มแล้ว');
+  window.__depositRows.pop();await loadBookings();check(time.dataset.slotState==='available'&&time.value==='22:00:00'&&!submit.disabled,'free slot restored');
+  window.__depositRows=[];window.__rules=[{kind:'closed',stylist:'Bank',start_min:0,end_min:1440}];await loadBookings();expectState('staff-closed','ช่างปิดรับคิว');
+  window.__rules=[];window.__shopClosed=true;await loadBookings();expectState('closed','ร้านปิด');
+  window.__shopClosed=false;window.__availabilityError=true;await loadBookings();expectState('error','โหลดเวลาไม่สำเร็จ');
+  window.__availabilityError=false;window.__availabilityDelay=80;const retryLoad=loadBookings();expectState('loading','กำลังตรวจสอบคิว…');await retryLoad;window.__availabilityDelay=0;
+  check(time.dataset.slotState==='available'&&!!time.value&&!time.disabled,'recovered from failed request');
+  window.__rulesError=true;await loadBookings();expectState('error','โหลดเวลาไม่สำเร็จ');
+  window.__rulesError=false;await loadBookings();check(time.dataset.slotState==='available'&&!time.disabled,'recovered rules');
   check(!window.__v71Errors.length,'runtime error: '+window.__v71Errors.join('; '));
   const themeResult=document.createElement('pre');themeResult.id='v72-theme';themeResult.textContent=dark?'dark':'light';$('v71-result').after(themeResult);$('v71-result').textContent='V71_FULL_PAGE_PASS';
  }catch(e){$('v71-result').textContent='V71_FULL_PAGE_FAIL: '+e.message;}

@@ -618,6 +618,7 @@
       const rows=[...bookings, ...pending];
       const conflict=blocked(rows,selectedDate,time,bookingDuration(selectedStylist,selectedGender()),selectedStylist);
       option.disabled=conflict;
+      if(conflict){option.dataset.conflict='true';option.textContent=time.slice(0,5)+' · ไม่ว่าง';}
 
       timeSelect.appendChild(option);
     }
@@ -634,13 +635,22 @@
   if(staffPolicy) bookingForm.addEventListener('change',e=>{
     if(e.target.name!=='gender')return;
     const previous=timeSelect.value;renderTimeOptions();
-    if(previous&&timeSelect.value!==previous){timeSelect.value='';timeSelect.disabled=false;bookingSubmitBtn.disabled=true;showToast('เวลาที่เลือกไม่พอกับระยะเวลาบริการ กรุณาเลือกเวลาใหม่');}
+    if(previous&&timeSelect.value!==previous){
+      if([...timeSelect.options].some(o=>o.value&&!o.disabled)&&timeSelect.dataset.slotState==='available'){
+        const prompt=new Option('เลือกเวลาใหม่','',true,true);prompt.disabled=true;timeSelect.prepend(prompt);timeSelect.value='';
+        timeSelect.disabled=false;bookingSubmitBtn.disabled=true;
+        showToast('เวลาที่เลือกไม่พอกับระยะเวลาบริการ กรุณาเลือกเวลาใหม่');
+      }
+    }
   });
   if(staffPolicy) timeSelect.addEventListener('change',()=>{renderBookingAvailability();});
 
   loadBookings = async function () {
     const version = ++loadVersion;
     const date = selectedDate;
+    if(timeSelect.dataset.availabilityDate!==date||timeSelect.dataset.availabilityState!=='ready'){
+      timeSelect.dataset.availabilityDate=date;timeSelect.dataset.availabilityState='loading';renderTimeOptions();
+    }
     document.dispatchEvent(new CustomEvent('adore:timeline-loading',{detail:{date}}));
 
     try {
@@ -661,13 +671,17 @@
       }
       bookings = data.bookings;
       pending = data.pending;
+      timeSelect.dataset.availabilityDate=date;timeSelect.dataset.availabilityState='ready';
       renderSummary();
       renderTimeOptions();
       renderTable();
       renderBookingAvailability();
       document.dispatchEvent(new CustomEvent('adore:timeline-ready',{detail:{date,rows:bookings,assistActive}}));
     } catch (error) {
-      if(version===loadVersion&&date===selectedDate)document.dispatchEvent(new CustomEvent('adore:timeline-error',{detail:{date}}));
+      if(version===loadVersion&&date===selectedDate){
+        timeSelect.dataset.availabilityDate=date;timeSelect.dataset.availabilityState='error';renderTimeOptions();renderBookingAvailability();
+        document.dispatchEvent(new CustomEvent('adore:timeline-error',{detail:{date}}));
+      }
       showToast(error.message);
     }
   };
