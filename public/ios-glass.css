@@ -253,6 +253,66 @@ body:has(#bookingForm) .time-pill {
   font-weight: 700;
 }
 
+/* ---------- Calendar colors: match the design (no borders, flat dots) ---------- */
+body:has(#bookingForm) .day,
+body:has(#bookingForm) .day:is(.low, .mid, .high, .closed) {
+  border-color: transparent;
+}
+
+body:has(#bookingForm) .dot {
+  box-shadow: none;
+}
+
+@media (not (prefers-color-scheme: dark)) {
+  body:has(#bookingForm) {
+    /* iOS system colors for legend dots and anything that reads --low/--mid/--high */
+    --low: #30d158;
+    --mid: #ff9f0a;
+    --high: #ff375f;
+  }
+
+  body:has(#bookingForm) .day {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9);
+  }
+
+  body:has(#bookingForm) .day.low {
+    background: rgba(48, 209, 88, .22);
+    color: #0a7a3a;
+  }
+
+  body:has(#bookingForm) .day.mid {
+    background: rgba(255, 159, 10, .26);
+    color: #8a5a00;
+  }
+
+  body:has(#bookingForm) .day.high {
+    background: rgba(255, 55, 95, .2);
+    color: #b3173a;
+  }
+
+  body:has(#bookingForm) .day.closed {
+    background: rgba(190, 80, 120, .24);
+    color: #8c2945;
+  }
+
+  /* Weekly / monthly count capsule: white glass, no blue tint */
+  body:has(#bookingForm) .calendarStats {
+    border-color: rgba(255, 255, 255, .6);
+    background:
+      linear-gradient(140deg, rgba(255, 255, 255, .66), rgba(255, 255, 255, .3));
+    box-shadow: var(--sg-small-shadow);
+  }
+}
+
+/* Selected date must win over the density colors above */
+body:has(#bookingForm) .day.today {
+  color: #fff;
+  background: linear-gradient(180deg, #2b8bff, #0a5fe0);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .5),
+    0 8px 18px -6px rgba(10, 98, 230, .7);
+}
+
 /* ---------- Accessibility fallbacks (must stay last) ---------- */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   body:has(#bookingForm) :is(.topbar, .panel, .overlay .modal) {
