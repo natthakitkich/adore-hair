@@ -12,8 +12,9 @@
 /* ---------- Typography ---------- */
 body:has(#bookingForm) {
   font-family:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text",
-    "Inter", "Noto Sans Thai", "Segoe UI", sans-serif;
+    "Inter", "Noto Sans Thai",
+    -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
 }
 
 /* ---------- Light palette (dark mode untouched) ---------- */
