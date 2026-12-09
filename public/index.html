@@ -222,17 +222,17 @@
       </div>
 
       <div class="subtitle">
-        Owner Queue · 13:00–22:00 · แยกตามช่าง
+        เปิด 13:00–22:00 · แยกตามช่าง
       </div>
     </div>
   </div>
 
   <div class="owner-header-actions">
     <button id="ownerSettingsBtn" type="button" class="ghost" aria-label="ตั้งค่า" aria-haspopup="dialog" aria-controls="ownerSettingsDialog" hidden>
-      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.93 4.93l2.12 2.12m9.9 9.9 2.12 2.12M4.93 19.07l2.12-2.12m9.9-9.9 2.12-2.12"/><circle cx="12" cy="12" r="7"/></svg>
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h9m4 0h5M3 17h5m4 0h9"/><circle cx="14" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
       <span>ตั้งค่า</span>
     </button>
-    <button id="logoutBtn" class="ghost">Logout</button>
+    <button id="logoutBtn" class="ghost" type="button" aria-label="ออกจากระบบ" title="ออกจากระบบ"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M9 12h12m-5-5 5 5-5 5"/></svg><span>ออกจากระบบ</span></button>
   </div>
 </div>
 <dialog id="ownerSettingsDialog" aria-labelledby="ownerSettingsTitle">
@@ -242,12 +242,15 @@
   <button id="ownerSettingsClose" class="ghost" type="button">ปิด</button>
 </dialog>
 
-<div class="wrap">
+<main class="wrap">
+  <header class="queue-page-heading"><h1 id="queuePageTitle">คิววันนี้</h1><p id="queuePageDate" class="muted"></p></header>
+  <div class="queue-layout">
+    <div class="queue-sidebar">
 
 <!-- ======================
      CALENDAR
 ====================== -->
-<section class="panel">
+<section class="panel queue-calendar-panel">
   <div class="calendar-shell">
 
     <div class="calendarHeader">
@@ -335,7 +338,7 @@
 <!-- ======================
      SUMMARY
 ====================== -->
-<section class="panel">
+<section class="panel queue-summary-panel">
   <div class="summary">
     <div class="box">
       Bank
@@ -371,10 +374,12 @@
   </div>
 </section>
 
+    </div>
+    <div class="queue-workspace">
 <!-- ======================
      BOOKING FORM
 ====================== -->
-<section class="panel">
+<section class="panel queue-form-panel">
 
   <div
     id="closedDayBanner"
@@ -514,14 +519,16 @@
 <!-- ======================
      BOOKING LIST
 ====================== -->
-<section class="panel">
+<section class="panel queue-list-panel" aria-label="รายการคิว">
+  <h2 class="queue-list-title" id="queueListTitle">รายการคิว</h2>
   <div
     id="list"
     class="booking-list"
   ></div>
 </section>
-
-</div>
+    </div>
+  </div>
+</main>
 
 <!-- ======================
      CONFIRM OVERLAY
