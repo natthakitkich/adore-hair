@@ -589,15 +589,27 @@ body:has(#bookingForm) .wrap {
   margin: 0 auto;
   padding: 20px var(--queue-gutter) 36px;
 }
-body:has(#bookingForm) .queue-page-heading { margin:0 0 14px; }
-body:has(#bookingForm) .queue-page-heading h1 {
-  margin:0;
-  font-size:clamp(26px,3vw,34px);
-  font-weight:700;
-  line-height:1.3;
-  letter-spacing:-.025em;
+/* Selected booking date: one compact line directly below the stylist tabs. */
+body:has(#bookingForm) .booking-selected-date {
+  display:flex;
+  align-items:baseline;
+  gap:5px;
+  margin:0 0 12px;
+  color:var(--sg-muted);
+  font-size:13px;
+  line-height:1.6;
+  white-space:nowrap;
+  font-weight:400;
 }
-body:has(#bookingForm) .queue-page-heading p { margin:3px 0 0; font-size:14px; line-height:1.5; }
+body:has(#bookingForm) .booking-selected-date #queuePageTitle {
+  color:var(--sg-text);
+  font-weight:600;
+}
+body:has(#bookingForm) .booking-selected-date #queuePageDate {font-weight:500;}
+body:has(#bookingForm) .booking-date-separator {opacity:.65;}
+@media(max-width:390px) {
+  body:has(#bookingForm) .booking-selected-date {font-size:clamp(10px,3.05vw,12px);gap:4px;}
+}
 body:has(#bookingForm) .queue-layout,
 body:has(#bookingForm) :is(.queue-sidebar,.queue-workspace) {
   display:flex;
@@ -652,7 +664,7 @@ body:has(#bookingForm) .queue-summary-panel .summary .box {
 }
 body:has(#bookingForm) .queue-summary-panel .summary strong { margin:3px 0 0; font-size:32px; line-height:1.2; }
 body:has(#bookingForm) .queue-summary-panel .summary .box:has(#countTotal)::before { background:#0a6cff; }
-body:has(#bookingForm) .queue-form-panel .tabs { margin-bottom:16px; }
+body:has(#bookingForm) .queue-form-panel .tabs { margin-bottom:9px; }
 body:has(#bookingForm) #bookingForm { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 12px; }
 body:has(#bookingForm) #bookingForm > .deposit-panel { grid-column:1/-1; }
 body:has(#bookingForm) #bookingForm .field-label { font-size:13px; margin-bottom:6px; }

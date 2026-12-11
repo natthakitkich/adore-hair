@@ -855,7 +855,7 @@
       if(slots.length&&slots.every(o=>o.dataset.staffClosed==='true')){
         status='staff-closed';label='ช่างปิดรับคิว';hint=selectedStylist+' ปิดรับคิวในช่วงเวลาปกติของวันที่เลือก';
       }else if(slots.length&&slots.every(o=>o.dataset.conflict==='true')){
-        status='full';label='คิวเต็มแล้ว';hint=selectedStylist+' ไม่มีเวลาว่างสำหรับบริการ '+duration+' นาที';
+        status='full';label='คิวเต็มแล้ว';hint=selectedStylist==='Bank'?'Bank คิวเต็มแล้ว':selectedStylist+' ไม่มีเวลาว่างสำหรับบริการ '+duration+' นาที';
       }else{
         status='unavailable';label='ไม่มีคิวว่าง';hint=selectedStylist+' ไม่มีช่วงที่จองได้ตามคิวและเวลาเปิดรับ';
       }

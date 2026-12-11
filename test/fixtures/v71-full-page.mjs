@@ -54,7 +54,17 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   check($('g-male').nextElementSibling.textContent.includes('👨')&&$('g-female').nextElementSibling.textContent.includes('👩'),'gender emoji preserved');
   check($('ownerSettingsBtn').querySelector('svg')&&$('logoutBtn').querySelector('svg')&&$('logoutBtn').getAttribute('aria-label')==='ออกจากระบบ','header icon controls');
   check($('ownerSettingsBtn').getBoundingClientRect().width>=44&&$('logoutBtn').getBoundingClientRect().height>=44,'touch sized header');
-  check($('queuePageDate').textContent.trim().length>0,'real selected date heading');
+  const dateLine=$('queuePageDate').parentElement;
+  check(dateLine.classList.contains('booking-selected-date')&&dateLine.closest('.queue-form-panel')&&dateLine.previousElementSibling.classList.contains('tabs')&&dateLine.nextElementSibling===$('bookingForm')&&!document.querySelector('.queue-page-heading'),'date line between stylist tabs and booking form');
+  const checkSelectedDate=()=>{
+    const [y,m,d]=selectedDate.split('-').map(Number);
+    const expected=new Date(y,m-1,d,12).toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    check($('queuePageDate').textContent===expected&&$('queuePageTitle').textContent===(selectedDate===getTodayTH()?'คิววันนี้':'คิววันที่เลือก'),'real selected date heading');
+    const a=$('queuePageTitle').getBoundingClientRect(),b=$('queuePageDate').getBoundingClientRect(),c=dateLine.getBoundingClientRect();
+    check(Math.abs(a.top-b.top)<2&&b.right<=c.right+1&&getComputedStyle(dateLine).whiteSpace==='nowrap','compact single-line selected date fits');
+    check(parseFloat(getComputedStyle(dateLine).fontSize)<=13,'selected date same size or smaller than field labels');
+  };
+  checkSelectedDate();
   check(getComputedStyle(document.querySelector('.queue-calendar-panel')).boxShadow==='none','flat calendar');
   check($('countAssist').closest('.box').hidden&&getComputedStyle($('countAssist').closest('.box')).display==='none','Assist remains disabled');
   const colorScheme=getComputedStyle(document.body).backgroundImage;
@@ -121,6 +131,7 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   chosen.click();await wait(50);check(dialog.open&&selectedDate===originalDate&&$('name').value==='Synthetic Draft','cancel preserves draft');
   window.confirm=()=>true;chosen.click();await wait(200);
   check(!dialog.open&&selectedDate===date&&selectedStylist==='Bank'&&document.querySelector('[name=gender][value=female]').checked&&$('time').value==='16:00:00','exact slot prefill');
+  checkSelectedDate();
   check($('name').value==='Synthetic Draft'&&window.__v71Requests.length===prior,'prefill preserves name and never books');
   opener.click();await wait(60);window.__v73Mode='empty';$('fsResults').querySelector('button').click();await wait(80);
   check(dialog.open&&!$('fsRetry').hidden&&$('fsStatus').textContent.includes('ไม่ว่างแล้ว'),'stale result rejected');
@@ -178,7 +189,7 @@ const checks=`<pre id="v71-result">PENDING</pre><script>
   $('g-male').checked=true;$('g-male').dispatchEvent(new Event('change',{bubbles:true}));
   window.__depositRows=Array.from({length:10},(_,i)=>({...fixture(200+i,'Bank',String(13+i).padStart(2,'0')+':00:00'),gender:'male',duration_minutes:60}));
   await loadBookings();expectState('full','คิวเต็มแล้ว');expectCap(0,0);
-  check($('bookingTimeHint').textContent.includes('Bank'),'full hint identifies selected stylist');
+  check($('bookingTimeHint').textContent==='Bank คิวเต็มแล้ว','concise Bank full hint');
   document.querySelector('.tab[data-tab=Sindy]').click();check(time.dataset.slotState==='available'&&!time.disabled&&!!time.value&&!submit.disabled,'Sindy remains available');check(cap.hidden,'Bank summary hidden for Sindy');
   document.querySelector('.tab[data-tab=Bank]').click();expectState('full','คิวเต็มแล้ว');
   window.__depositRows.pop();await loadBookings();check(time.dataset.slotState==='available'&&time.value==='22:00:00'&&!submit.disabled,'free slot restored');expectCap(1,1);check(capRow('male').textContent.includes('คิวสุดท้าย'),'last male slot');
