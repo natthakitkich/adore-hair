@@ -1,0 +1,24 @@
+/* Native iOS switches receive the real touch while leaving the original
+   action, label, form values and layout intact. No visible preference UI. */
+.adore-haptic-position { position:relative; }
+body input.adore-haptic-hit[type="checkbox"][switch] {
+  position:absolute!important; inset:0!important;
+  width:100%!important; height:100%!important;
+  min-width:0!important; max-width:none!important;
+  min-height:0!important; max-height:none!important;
+  margin:0!important; padding:0!important; opacity:0!important;
+  display:block!important; z-index:2;
+  appearance:auto!important; -webkit-appearance:auto!important;
+  border-radius:inherit!important;
+  clip-path:inset(0 round var(--adore-haptic-radius,0px));
+  touch-action:manipulation; cursor:pointer; pointer-events:auto;
+}
+body input.adore-haptic-hit:disabled,
+body :is(button:disabled,[aria-disabled="true"])>input.adore-haptic-hit {
+  pointer-events:none!important;
+}
+/* Retain the existing Assist switch dimensions; use the OS switch on iOS. */
+body #ownerSettingsDialog #ownerAssistState[switch] {
+  appearance:auto!important; -webkit-appearance:auto!important;
+  background:none!important; border:0!important; accent-color:auto;
+}
