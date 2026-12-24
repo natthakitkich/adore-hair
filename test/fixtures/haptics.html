@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Isolated haptic regression fixture</title>
+<link rel="stylesheet" href="../../public/haptics.css">
+<style>
+body{font:16px system-ui;margin:20px}
+button,.day,.tab,label{border:1px solid #bbb;border-radius:12px;padding:12px;cursor:pointer}
+#calendarDays,.tabs,.gender-option{display:flex;gap:8px;margin:12px 0}
+.gender-option>input[type=radio]{display:none}
+form,section{margin:16px 0}
+</style>
+<button id="settings">Settings</button>
+<button id="cancel">Cancel</button>
+<button id="disabled" disabled>Disabled</button>
+<a id="callPhoneBtn" href="#">Call placeholder</a>
+<div id="calendarDays"><div class="day" id="day">24</div></div>
+<div class="tabs"><div class="tab" data-tab="Bank" id="tab">Bank</div></div>
+<form id="bookingForm"><input name="customer" id="customer" required>
+<div class="gender-option"><input type="radio" id="male" name="gender" value="male"><label for="male" id="genderLabel">Male</label></div>
+<label id="editLabel"><input type="radio" name="gender" value="female" id="female"> Female</label>
+<button type="submit" id="save">Save</button>
+</form>
+<div id="dynamic"></div>
+<dialog id="ownerSettingsDialog"><input id="ownerAssistState" type="checkbox"></dialog>
+<script>
+window.counts = {settings:0,cancel:0,day:0,tab:0,save:0,dynamic:0,gender:0,assist:0};
+for(const id of ['settings','cancel','day','tab']) document.getElementById(id).onclick=()=>counts[id]++;
+document.getElementById('bookingForm').onsubmit=e=>{e.preventDefault();counts.save++;window.saved=[...new FormData(e.target)]};
+document.querySelectorAll('input[name=gender]').forEach(r=>r.onchange=()=>counts.gender++);
+document.getElementById('ownerAssistState').onchange=()=>counts.assist++;
+window.addDynamic=()=>{const b=document.createElement('button');b.id='newButton';b.textContent='New';b.onclick=()=>counts.dynamic++;document.getElementById('dynamic').append(b)};
+</script>
+<script>
+if(location.search.includes('ios=1')) Object.defineProperty(navigator,'userAgent',{value:'iPhone fixture'});
+const results=document.createElement('pre');results.id='results';document.body.append(results);
+setInterval(()=>results.textContent=JSON.stringify({counts, saved:window.saved, proxies:document.querySelectorAll('.adore-haptic-hit').length, disabled:document.querySelector('#disabled>input')?.disabled, radio:document.querySelector('input[name=gender]:checked')?.value},null,2),100);
+</script>
+<button id="add" onclick="addDynamic()">Add dynamic</button>
+<script defer src="../../public/haptics.js"></script>
+</html>
