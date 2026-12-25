@@ -1,6 +1,6 @@
-body:has(#bookingForm){background:#f5f5f7!important;--paper:white;--ink:#19191b;--mist:#e6ebf2;--shade:#59647745}
-@media(prefers-color-scheme: dark){body:has(#bookingForm){background:#000!important;--paper:#19191c;--ink:#f5f5f7;--mist:#303239;--shade:#0009}}
-body:has(#bookingForm) .queue-layout .panel:not(.queue-summary-panel),body:has(#bookingForm) .topbar{background:var(--paper)!important;box-shadow:none!important;border:0!important}
+/* Preserve the existing iOS liquid-glass page background and Safari toolbar tint. */
+body:has(#bookingForm){--paper:white;--ink:#19191b;--mist:#e6ebf2;--shade:#59647745}
+@media(prefers-color-scheme: dark){body:has(#bookingForm){--paper:#19191c;--ink:#f5f5f7;--mist:#303239;--shade:#0009}}
 .adore-holiday{position:relative;isolation:isolate;pointer-events:none;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:6%;height:188px;margin:0 0 18px;border-radius:26px;background:radial-gradient(ellipse 43% 110% at 76% 95%,var(--mist),transparent),var(--paper);color:var(--ink)}
 .wish{font:650 clamp(34px,4.4vw,64px)/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:-.062em;white-space:nowrap}
 .wish span{color:#da2636}
