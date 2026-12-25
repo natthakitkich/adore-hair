@@ -16,7 +16,9 @@ const dot=document.createElement('i');dot.style.cssText='left:'+x+'%;top:'+y+'%;
 wrap.prepend(banner);
 const sky=document.createElement('div');
 sky.className='winter-sky';sky.setAttribute('aria-hidden','true');
-document.body.append(sky);
+// Diagnostic-only switch: compare native Safari chrome with/without the fixed snow layer.
+const hideSnowLayer = new URLSearchParams(location.search).get('holiday_debug') === 'no-sky';
+if (!hideSnowLayer) document.body.append(sky);
 const cards=[banner,...wrap.querySelectorAll('.queue-layout .panel:not(.queue-summary-panel),.summary .box')];
 cards.forEach((el,i)=>{
  el.classList.add('winter-cap');
@@ -41,9 +43,9 @@ function scatter(){
  }
  sky.replaceChildren(frag);
 }
-scatter();let timer;
+if (!hideSnowLayer) scatter();let timer;
 function resize(){clearTimeout(timer);timer=setTimeout(scatter,160)}
-window.addEventListener('resize',resize);
+if (!hideSnowLayer) window.addEventListener('resize',resize);
 let expiry;
 function sync(){
   clearTimeout(expiry);
