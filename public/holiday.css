@@ -21,7 +21,9 @@ body .winter-cap{position:relative;overflow:visible!important}
 .winter-bank,.winter-sky,.winter-bank *,.winter-sky *{pointer-events:none!important;user-select:none}
 .winter-bank{position:absolute;top:-9px;left:5px;right:5px;height:18px;transform-origin:center 72%;animation:collect 13s ease-out both;filter:drop-shadow(0 1px 1px #6385b727);z-index:2}
 .summary .winter-bank{height:12px;top:-6px;left:3px;right:3px}
-.winter-sky{position:fixed;inset:0;overflow:hidden;z-index:90;contain:strict}
+/* Keep snow on the document canvas: a viewport-fixed full-screen layer caused iOS Safari to paint opaque browser chrome. */
+body:has(#bookingForm){position:relative}
+.winter-sky{position:absolute;inset:0 0 auto;height:100%;overflow:hidden;z-index:90;contain:layout style paint}
 .winter-sky i{position:absolute;top:-6px;aspect-ratio:1;border-radius:100%;background:var(--flake);animation:snowfall linear infinite}
 .winter-sky i:nth-child(5n){filter:blur(.65px)}
 body:has(input:focus,textarea:focus,select:focus) .winter-sky{opacity:.45}
