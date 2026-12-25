@@ -34,11 +34,12 @@ cards.forEach((el,i)=>{
  el.append(cap);
 });
 function scatter(){
- const count=Math.min(300,Math.ceil(innerWidth*innerHeight/3000));
+ const pageHeight=Math.max(document.body.scrollHeight,document.documentElement.scrollHeight,innerHeight);
+ const count=Math.min(300,Math.ceil(innerWidth*pageHeight/3000));
  const frag=document.createDocumentFragment();
  for(let i=0;i<count;i++){
  const f=document.createElement('i'),z=Math.random(),t=innerHeight/(25+z*46);
- f.style.cssText='left:'+Math.random()*100+'%;width:'+(1.1+z*2.55)+'px;opacity:'+(0.26+z*.45)+';--wind:'+(Math.random()*38-19)+'px;animation-duration:'+t+'s;animation-delay:-'+Math.random()*t+'s';
+ f.style.cssText='left:'+Math.random()*100+'%;top:'+Math.random()*Math.max(0,pageHeight-innerHeight)+'px;width:'+(1.1+z*2.55)+'px;opacity:'+(0.26+z*.45)+';--wind:'+(Math.random()*38-19)+'px;animation-duration:'+t+'s;animation-delay:-'+Math.random()*t+'s';
  frag.append(f);
  }
  sky.replaceChildren(frag);
