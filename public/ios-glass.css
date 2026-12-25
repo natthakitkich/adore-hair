@@ -830,3 +830,22 @@ body:has(#bookingForm) #bookingForm #phone + button.ghost + .customer-history-v8
     backdrop-filter: none;
   }
 }
+
+/* Paint the root canvas behind iOS Safari's safe-area/overscroll regions.
+   Body-only backgrounds can leave Safari sampling an unpainted root canvas. */
+@media (max-width: 820px) {
+  html:has(#bookingForm) {
+    min-height: 100%;
+    background-color: #eaf1f8;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 0% 0%, #cfe4ff, transparent 70%),
+      radial-gradient(ellipse 70% 45% at 100% 25%, #e3d6ff, transparent 70%),
+      radial-gradient(ellipse 80% 50% at 0% 70%, #c9f1e4, transparent 70%),
+      radial-gradient(ellipse 80% 50% at 100% 100%, #ffd9e6, transparent 70%);
+    background-attachment: fixed;
+  }
+  html:has(#bookingForm) body { min-height: 100dvh; }
+}
+@media (max-width: 820px) and (prefers-color-scheme: dark) {
+  html:has(#bookingForm) { background: #000; }
+}
