@@ -2,9 +2,10 @@ import { normalizeDeposit } from './lib/sindy-deposit.js';
 import { normalizeSearch, findSlots, addDays } from './lib/free-slots.js';
 import express from 'express';
 import path from 'node:path';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import {
+  createHash,
   createHmac,
   randomBytes,
   timingSafeEqual
@@ -17,6 +18,14 @@ import { securityHeaders } from './lib/security-headers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
+// Stable across restarts of the same build, even without a hosting commit ID.
+const build = createHash('sha256').update(process.env.RENDER_GIT_COMMIT || '');
+for (const file of (await readdir(PUBLIC_DIR)).sort()) {
+  if (/\.(html|js|css)$/.test(file)) {
+    build.update(file).update(await readFile(path.join(PUBLIC_DIR, file)));
+  }
+}
+const uiVersion = build.digest('hex').slice(0, 24);
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 
@@ -87,6 +96,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', parseTrustedProxies(process.env.TRUSTED_PROXY_CIDRS || ''));
 
 app.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') res.setHeader('X-Adore-UI', uiVersion);
   for (const [name, value] of Object.entries(securityHeaders(APP_URL.protocol === 'https:'))) res.setHeader(name, value);
 
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -594,6 +604,7 @@ async function sendOwnerPage(res) {
   );
 
   res.setHeader('Cache-Control', 'no-store');
+  html = html.replace('</head>', '<meta name="adore-ui" content="' + uiVersion + '"></head>');
   res.type('html').send(html);
 }
 

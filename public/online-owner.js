@@ -179,6 +179,51 @@
   let pending = [];
   let polling = false;
   let loggedIn = false;
+  const uiVersion = document.querySelector('meta[name="adore-ui"]')?.content;
+  let checkingBuild = false;
+  let updateDialog;
+  const draftForms = new Set();
+  function rememberDraft(event) {
+    const form = event.target.closest('form');
+    if (form && ['bookingForm','shSpecialForm','shBlockForm'].includes(form.id)) draftForms.add(form);
+  }
+  document.addEventListener('input', rememberDraft, true);
+  document.addEventListener('change', rememberDraft, true);
+  document.addEventListener('reset', event => draftForms.delete(event.target), true);
+
+  function canPrompt() {
+    return loggedIn && !document.hidden && !updateDialog &&
+      !document.querySelector('dialog[open],.overlay:not(.hidden),input:focus,textarea:focus,select:focus') &&
+      ![...draftForms].some(form => form.isConnected && form.getClientRects().length) &&
+      !['name','phone','ownerChatName','note'].some(id=>document.getElementById(id)?.value.trim());
+  }
+
+  async function checkBuild(version) {
+    if (!uiVersion || !version || version === uiVersion || checkingBuild || !canPrompt()) return;
+    checkingBuild = true;
+    try {
+      // Confirm against the document route during rolling deploys.
+      const latest = await originalFetch('/index.html', {method:'HEAD',cache:'no-store'});
+      if (!latest.ok || latest.headers.get('X-Adore-UI') !== version || !canPrompt()) return;
+      const dialog = document.createElement('dialog');
+      dialog.setAttribute('aria-label','อัปเดตหน้าเว็บ');
+      dialog.style.cssText='border:0;border-radius:22px;padding:18px;box-shadow:0 10px 48px #0003;color-scheme:light dark';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'primary';
+      button.style.cssText='width:auto;min-height:44px;padding:12px 24px;cursor:pointer';
+      button.textContent = 'รีเฟรชเพื่ออัปเดต';
+      dialog.oncancel = event => event.preventDefault();
+      button.onclick = () => { button.disabled = true; location.reload(); };
+      dialog.append(button);
+      document.body.append(dialog);
+      dialog.showModal();
+      updateDialog = dialog;
+    } catch {
+      // Retry on the next successful booking poll.
+    } finally { checkingBuild = false; }
+  }
+
   let loadVersion = 0;
   let editVersion = 0;
   let editDuration = 60;
@@ -225,6 +270,8 @@
 
   function requireLogin() {
     loggedIn = false;
+    updateDialog?.remove();
+    updateDialog = null;
     loginOverlay.classList.remove('hidden');
     document.dispatchEvent(new Event('adore:login-required'));
   }
@@ -283,6 +330,9 @@
     }
 
     const response = await originalFetch(input, nextOptions);
+    if (method === 'GET' && url.origin === location.origin && response.ok) {
+      void checkBuild(response.headers?.get?.('X-Adore-UI'));
+    }
     if (
       url.origin === location.origin &&
       response.status === 401
