@@ -7,7 +7,9 @@
   const radioLabel = el => el.matches('label') && el.control?.matches('input[type="radio"]');
   const eligible = el => el.matches(targets) &&
     (!el.matches('label') || radioLabel(el)) &&
-    !el.closest('[data-no-haptics]') &&
+    // Leave large scrollable booking surfaces to Safari's native tap/pan handling.
+    !el.closest('[data-no-haptics],.booking-card .toggle-detail,.tl-booking') &&
+    !el.closest('.booking-card:not(.expanded) .card-detail') &&
     !el.matches('a[download],a[target],#callPhoneBtn') &&
     (!el.closest('label') || radioLabel(el));
   const disabled = el => el.matches(':disabled,[aria-disabled="true"]') ||
@@ -76,6 +78,13 @@
     new MutationObserver(records => {
       for (const record of records) {
         if (record.type === 'attributes') {
+          if (record.attributeName === 'aria-expanded') {
+            if (record.target.matches('.booking-card .toggle-detail[aria-expanded="true"]')) {
+              const detail = record.target.closest('.booking-card').querySelector('.card-detail');
+              if (detail) scan(detail);
+            }
+            continue;
+          }
           if (record.target.matches('.adore-haptic-hit')) {
             if (record.target.parentElement) sync(record.target.parentElement);
             continue;
@@ -91,7 +100,7 @@
       }
     }).observe(document.body, {
       childList: true, subtree: true, attributes: true,
-      attributeFilter: ['disabled', 'aria-disabled']
+      attributeFilter: ['disabled', 'aria-disabled', 'aria-expanded']
     });
   } else {
     // Android and other capable devices: one short pulse per trusted action.
